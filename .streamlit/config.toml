@@ -1,0 +1,38 @@
+[server]
+# Local tool: do not expose loaded data to the network.
+address = "localhost"
+enableStaticServing = true
+maxUploadSize = 50
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"
+
+[theme]
+base = "dark"
+primaryColor = "#7fb0dd"
+backgroundColor = "#0f1317"
+secondaryBackgroundColor = "#171d23"
+textColor = "#e3e8ec"
+linkColor = "#9cc4e8"
+borderColor = "#2a323b"
+dataframeBorderColor = "#2a323b"
+dataframeHeaderBackgroundColor = "#171d23"
+baseRadius = "6px"
+baseFontSize = 15
+font = "'Golos Text', system-ui, sans-serif"
+headingFont = "'Golos Text', system-ui, sans-serif"
+headingFontSizes = ["1.7rem", "1.25rem", "1.05rem"]
+headingFontWeights = [600, 600, 600]
+showSidebarBorder = true
+
+[[theme.fontFaces]]
+family = "Golos Text"
+url = "app/static/fonts/GolosText.ttf"
+weight = "400 900"
+style = "normal"
+
+[theme.sidebar]
+backgroundColor = "#13181d"
