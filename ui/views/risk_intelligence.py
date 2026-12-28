@@ -46,7 +46,7 @@ def render() -> None:
     table = result.transactions.sort_values(["risk_score", "amount", "transaction_id"], ascending=[False, False, True])
     counts = table["risk_level"].value_counts()
 
-    a, b, c = st.columns([1.5, 2, 1.4], vertical_alignment="bottom")
+    a, b, c = st.columns([1.88, 2, 1.4], vertical_alignment="bottom")
     st.session_state.setdefault("filter_levels", ["High"])
     levels = a.segmented_control("Уровень риска", ["High", "Medium", "Low"], selection_mode="multi", key="filter_levels",
                                  format_func=lambda level: f"{LEVEL_LABELS[level]} {number(counts.get(level, 0))}")
