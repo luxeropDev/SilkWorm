@@ -61,6 +61,7 @@ class EvidenceBook:
     transactions: dict[int, list[Evidence]] = field(default_factory=dict)  # by row position
     accounts: dict[str, list[Evidence]] = field(default_factory=dict)
     findings: list[Finding] = field(default_factory=list)
+    _numbers: dict[str, int] = field(default_factory=dict)  # findings per kind, for their ids
 
     def on_transaction(self, row: int, indicator: str, strength: float, text: str) -> None:
         if strength > 0:
@@ -72,11 +73,12 @@ class EvidenceBook:
 
     def add_finding(self, *, kind: str, title: str, summary: str, accounts, rows, frame: pd.DataFrame,
                     amount: float, strength: float) -> None:
-        part = frame.loc[sorted(rows)]
-        number = 1 + sum(finding.kind == kind for finding in self.findings)
+        order = sorted(rows)  # the frame is chronological, so this is time order
+        times = frame["timestamp"]
+        self._numbers[kind] = number = self._numbers.get(kind, 0) + 1
         self.findings.append(Finding(
             finding_id=f"{kind}-{number}", kind=kind, title=title, summary=summary,
-            accounts=tuple(dict.fromkeys(accounts)), transaction_ids=tuple(part["transaction_id"]),
+            accounts=tuple(dict.fromkeys(accounts)), transaction_ids=tuple(frame["transaction_id"].loc[order]),
             amount=float(amount), strength=float(strength),
-            start=part["timestamp"].min(), end=part["timestamp"].max(),
+            start=times.at[order[0]], end=times.at[order[-1]],
         ))
