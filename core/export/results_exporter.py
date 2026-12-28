@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from config.settings import LEVEL_LABELS
+
 RESULT_COLUMNS = ["transaction_id", "risk_score"]
 
 
@@ -15,9 +17,9 @@ def build_results(scored: pd.DataFrame) -> pd.DataFrame:
     results = scored[RESULT_COLUMNS].copy()
     results["risk_score"] = results["risk_score"].astype("int64")
     if results["transaction_id"].duplicated().any():
-        raise ValueError("Transaction identifiers must be unique in results.csv.")
+        raise ValueError("Идентификаторы транзакций в results.csv не должны повторяться.")
     if not results["risk_score"].between(0, 100).all():
-        raise ValueError("Risk scores must be between 0 and 100.")
+        raise ValueError("Оценка риска должна быть от 0 до 100.")
     return results.sort_values("transaction_id", kind="stable").reset_index(drop=True)
 
 
@@ -39,6 +41,8 @@ def table_csv(table: pd.DataFrame) -> bytes:
         return f"'{value}" if isinstance(value, str) and value[:1] in "=+-@\t\r" and value else value
 
     safe = table.copy()
+    if "risk_level" in safe:
+        safe["risk_level"] = safe["risk_level"].map(LEVEL_LABELS)
     for column in safe.columns:
         if not (pd.api.types.is_numeric_dtype(safe[column]) or pd.api.types.is_datetime64_any_dtype(safe[column])):
             safe[column] = safe[column].map(neutralise)
