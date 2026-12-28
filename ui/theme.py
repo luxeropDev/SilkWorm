@@ -124,7 +124,7 @@ button[data-variant="segmented_control"] {{ background: {CREAM}; border-color: {
 button[data-variant="segmented_control"] p, [data-testid^="stBaseButton"] p, [data-testid="stExpander"] summary p {{ font-weight: 600; }}
 button[data-variant="segmented_control"][data-selected] {{ background: {TEXT} !important; border-color: {TEXT} !important; }}
 button[data-variant="segmented_control"][data-selected] p {{ color: {ON_ACTION} !important; }}
-[data-testid="stTab"] p {{ font-weight: 600; font-size: 1rem; }}
+[data-testid="stTab"] p {{ font-weight: 600; font-size: 1rem; color: {TEXT}; }}
 
 /* ---- Risk ---- */
 .sw-level {{ display: inline-flex; align-items: center; gap: .45rem; font-weight: 700; white-space: nowrap; }}
@@ -169,13 +169,13 @@ button[data-variant="segmented_control"][data-selected] p {{ color: {ON_ACTION} 
   .st-key-sw_menu {{ margin-left: 8px; }}
 }}
 @media (max-width: 1023px) {{
-  .stMain [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]) {{ flex-wrap: wrap; }}
-  [data-testid="stColumn"] {{ min-width: calc(50% - 1rem) !important; }}
+  .stMain [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]) {{ flex-wrap: wrap; gap: 1rem 1.5rem !important; }}
+  [data-testid="stColumn"] {{ min-width: calc(50% - .75rem) !important; }}
   [data-testid="stColumn"]:has([class*="st-key-panel_"], [class*="st-key-finding_"], .sw-reasons, [data-testid="stDataFrame"], h1, .sw-lead) {{ min-width: 100% !important; }}
 }}
 @media (max-width: 640px) {{
   [data-testid="stColumn"] {{ min-width: 100% !important; }}
-  .stMain [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]) {{ row-gap: .9rem; }}
+  .stMain [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]) {{ row-gap: .9rem !important; }}
   /* The graph keeps a readable size and scrolls sideways inside its panel. */
   .st-key-panel_graph, .st-key-panel_account_graph, .st-key-panel_flow {{ overflow-x: auto !important; }}
   .st-key-panel_graph > div:has([data-testid="stPlotlyChart"]), .st-key-panel_account_graph > div:has([data-testid="stPlotlyChart"]),
@@ -184,7 +184,7 @@ button[data-variant="segmented_control"][data-selected] p {{ color: {ON_ACTION} 
   .st-key-sw_nav {{ height: 54px; border-radius: 27px; padding: 0 12px 0 18px; }}
   .st-key-sw_nav .st-key-sw_export a[data-testid] {{ height: 36px; padding: 0 14px !important; }}
   .st-key-sw_export a p {{ font-size: 14px !important; }}
-  h1 {{ font-size: 2.35rem !important; }}
+  h1 {{ font-size: 2.35rem !important; margin-bottom: .6rem !important; }}
   .st-key-sw_cover h1 {{ font-size: 4rem !important; }}
   .sw-strip {{ padding: .3rem 1.1rem !important; border-radius: 24px; }}
   .sw-strip > div {{ flex-basis: 42%; }}
