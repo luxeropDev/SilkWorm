@@ -31,16 +31,16 @@ def test_missing_columns_are_named():
 
 
 @pytest.mark.parametrize("row, problem", [
-    ("T2,not-a-date,A,B,1000,card,X,1", "invalid timestamp"),
-    ("T2,2030-13-45 10:00:00,A,B,1000,card,X,1", "invalid timestamp"),
-    ("T2,2030-01-01 10:00:00,A,B,abc,card,X,1", "amount is not a number"),
-    ("T2,2030-01-01 10:00:00,A,B,inf,card,X,1", "amount is not a number"),
-    ("T2,2030-01-01 10:00:00,A,B,-5,card,X,1", "amount is not positive"),
-    ("T2,2030-01-01 10:00:00,A,B,0,card,X,1", "amount is not positive"),
-    ("T2,2030-01-01 10:00:00,,B,1000,card,X,1", "missing sender_account"),
-    (",2030-01-01 10:00:00,A,B,1000,card,X,1", "missing transaction_id"),
-    ("T1,2030-01-01 11:00:00,A,B,1000,card,X,1", "duplicate transaction_id"),
-    ("T2,2030-01-01 10:00:00,A,B", "wrong number of fields"),
+    ("T2,not-a-date,A,B,1000,card,X,1", "неверная дата или время"),
+    ("T2,2030-13-45 10:00:00,A,B,1000,card,X,1", "неверная дата или время"),
+    ("T2,2030-01-01 10:00:00,A,B,abc,card,X,1", "сумма не является числом"),
+    ("T2,2030-01-01 10:00:00,A,B,inf,card,X,1", "сумма не является числом"),
+    ("T2,2030-01-01 10:00:00,A,B,-5,card,X,1", "сумма не больше нуля"),
+    ("T2,2030-01-01 10:00:00,A,B,0,card,X,1", "сумма не больше нуля"),
+    ("T2,2030-01-01 10:00:00,,B,1000,card,X,1", "нет sender_account"),
+    (",2030-01-01 10:00:00,A,B,1000,card,X,1", "нет transaction_id"),
+    ("T1,2030-01-01 11:00:00,A,B,1000,card,X,1", "повтор transaction_id"),
+    ("T2,2030-01-01 10:00:00,A,B", "неверное число полей"),
 ])
 def test_bad_rows_are_quarantined_with_a_reason(row, problem):
     data = ingest(make_csv(GOOD, row))
@@ -53,12 +53,12 @@ def test_bad_rows_are_quarantined_with_a_reason(row, problem):
 def test_invalid_row_does_not_reserve_its_identifier():
     data = ingest(make_csv("T1,broken,A,B,1000,card,X,1", GOOD))
     assert data.valid["transaction_id"].tolist() == ["T1"]
-    assert data.invalid["problem"].tolist() == ["invalid timestamp"]
+    assert data.invalid["problem"].tolist() == ["неверная дата или время"]
 
 
 def test_optional_context_is_kept_with_a_warning():
     data = ingest(make_csv("T1,2030-01-01 10:00:00,A,A,1000,,,"))
-    assert data.valid.loc[0, ["channel", "city"]].tolist() == ["unknown", "unknown"]
+    assert data.valid.loc[0, ["channel", "city"]].tolist() == ["не указан", "не указан"]
     assert len(data.warnings) == 4  # channel, city, age, self-transfer
 
 
@@ -74,7 +74,19 @@ def test_identifiers_keep_leading_zeros_and_na_like_text():
 def test_unusable_files_raise_a_readable_error(content):
     with pytest.raises(DataFileError) as error:
         ingest(content)
-    assert len(str(error.value)) > 15
+    message = str(error.value)
+    assert len(message) > 15 and message[0] in "ФПВНКС"  # a Russian sentence, not a Python error
+
+
+def test_huge_amounts_do_not_overflow():
+    data = ingest(make_csv(GOOD, "T2,2030-01-01 11:00:00,A,B,1e30,card,X,1"))
+    assert data.valid["amount"].tolist() == [1000, 1e30]
+
+
+def test_missing_values_in_required_fields_are_all_reported():
+    data = ingest(make_csv(GOOD, "T2,,,,,card,X,1"))
+    assert data.problem_counts() == {
+        "нет sender_account": 1, "нет receiver_account": 1, "неверная дата или время": 1, "сумма не является числом": 1}
 
 
 def test_semicolons_bom_and_cp1251():

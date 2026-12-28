@@ -13,6 +13,8 @@ from core.ingestion.loader import DataFileError, RawTable, load_csv
 
 _FALLBACK_FORMATS = ("%d.%m.%Y %H:%M:%S", "%d.%m.%Y %H:%M", "%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M")
 _OFFSET_SUFFIX = r"(?:Z|[+-]\d{2}:?\d{2})$"
+_DUPLICATE = "повтор transaction_id"
+UNKNOWN = "не указан"
 
 
 @dataclass
@@ -56,18 +58,18 @@ def validate(raw: RawTable) -> Dataset:
     age = age.where(np.isfinite(age) & (age >= 0))
 
     checks = {
-        "missing transaction_id": text["transaction_id"] == "",
-        "missing sender_account": text["sender_account"] == "",
-        "missing receiver_account": text["receiver_account"] == "",
-        "invalid timestamp": timestamp.isna(),
-        "amount is not a number": amount.isna(),
-        "amount is not positive": amount <= 0,
+        "нет transaction_id": text["transaction_id"] == "",
+        "нет sender_account": text["sender_account"] == "",
+        "нет receiver_account": text["receiver_account"] == "",
+        "неверная дата или время": timestamp.isna(),
+        "сумма не является числом": amount.isna(),
+        "сумма не больше нуля": amount <= 0,
     }
     bad = np.logical_or.reduce([mask.to_numpy(dtype=bool) for mask in checks.values()])
     # The first *usable* row keeps the identifier; later ones are quarantined.
     candidates = text["transaction_id"].where(~bad)
-    checks["duplicate transaction_id"] = candidates.notna() & candidates.duplicated(keep="first")
-    bad = bad | checks["duplicate transaction_id"].to_numpy(dtype=bool)
+    checks[_DUPLICATE] = candidates.notna() & candidates.duplicated(keep="first")
+    bad = bad | checks[_DUPLICATE].to_numpy(dtype=bool)
 
     valid = pd.DataFrame({
         "transaction_id": text["transaction_id"],
@@ -75,12 +77,13 @@ def validate(raw: RawTable) -> Dataset:
         "sender_account": text["sender_account"],
         "receiver_account": text["receiver_account"],
         "amount": amount,
-        "channel": text["channel"].str.lower().replace("", "unknown"),
-        "city": text["city"].replace("", "unknown"),
+        "channel": text["channel"].str.lower().replace("", UNKNOWN),
+        "city": text["city"].replace("", UNKNOWN),
         "sender_account_age_days": age,
     })[~bad]
     valid = valid.sort_values(["timestamp", "transaction_id"], kind="stable").reset_index(drop=True)
-    if not valid.empty and (valid["amount"] % 1 == 0).all():
+    # Beyond 2**53 a float no longer holds whole numbers exactly, and int64 would overflow.
+    if not valid.empty and (valid["amount"] % 1 == 0).all() and valid["amount"].max() < 2 ** 53:
         valid["amount"] = valid["amount"].astype("int64")
 
     reasons = [
@@ -91,7 +94,7 @@ def validate(raw: RawTable) -> Dataset:
     if raw.malformed:
         broken = pd.DataFrame([
             {**dict.fromkeys(REQUIRED_COLUMNS, ""), "transaction_id": line_text[:120],
-             "source_line": line, "problem": "wrong number of fields"}
+             "source_line": line, "problem": "неверное число полей"}
             for line, line_text in raw.malformed
         ])
         invalid = pd.concat([invalid, broken], ignore_index=True)
@@ -104,13 +107,13 @@ def validate(raw: RawTable) -> Dataset:
 def _soft_warnings(text: pd.DataFrame, valid: pd.DataFrame) -> list[str]:
     """Problems that do not prevent analysis of a row."""
     found = {
-        "{n} rows have no channel; shown as 'unknown'.": int((text["channel"] == "").sum()),
-        "{n} rows have no city; shown as 'unknown'.": int((text["city"] == "").sum()),
-        "{n} rows have a missing or invalid account age; age context is skipped for them.":
+        "Канал не указан, строк: {n}. На оценку это не влияет.": int((text["channel"] == "").sum()),
+        "Город не указан, строк: {n}. На оценку это не влияет.": int((text["city"] == "").sum()),
+        "Возраст счёта отсутствует или неверен, строк: {n}. Для них он не учитывается.":
             int(valid["sender_account_age_days"].isna().sum()),
-        "{n} transfers have the same sender and receiver; they are left out of flow analysis.":
+        "Отправитель и получатель совпадают, строк: {n}. В анализе движения средств они не участвуют.":
             int((valid["sender_account"] == valid["receiver_account"]).sum()),
-        "{n} timestamps carry a time-zone offset and were converted to UTC; night hours follow UTC for them.":
+        "Время указано с часовым поясом, строк: {n}. Оно переведено в UTC, и ночные часы для них считаются по UTC.":
             int(text["timestamp"].str.contains(_OFFSET_SUFFIX, regex=True).sum()),
     }
     return [message.format(n=count) for message, count in found.items() if count]
@@ -121,5 +124,5 @@ def ingest(content: bytes) -> Dataset:
     dataset = validate(load_csv(content))
     if dataset.valid.empty:
         problems = ", ".join(f"{name} ({count})" for name, count in dataset.problem_counts().items())
-        raise DataFileError(f"No valid transactions were found. Problems: {problems}.")
+        raise DataFileError(f"Корректных транзакций не найдено. Проблемы: {problems}.")
     return dataset
