@@ -9,10 +9,10 @@ description = "Explainable financial transaction intelligence and investigation 
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    "streamlit>=1.50",
-    "pandas>=2.2",
-    "numpy>=1.26",
-    "networkx>=3.2",
+    "streamlit>=1.69,<2",
+    "pandas>=3.0",
+    "numpy>=2.0",
+    "networkx>=3.4",
     "plotly>=6.0",
 ]
 
