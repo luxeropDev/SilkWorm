@@ -36,7 +36,9 @@ def _needs_dataset(request):
 def test_application_starts():
     app = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=60).run()
     assert not app.exception
-    assert app.title[0].value == "Overview"
+    assert app.title[0].value == "SilkWorm"
+    labels = [link.proto.label for link in app.get("page_link")]
+    assert {"Обзор", "Анализ данных", "Анализ рисков", "Исследование связей", "Анализ счёта", "Экспорт и отчёты"} <= set(labels)
 
 
 @pytest.mark.parametrize("module", PAGES)
@@ -51,7 +53,7 @@ def test_page_without_data_shows_an_empty_state(module):
     assert not app.exception and app.title
 
 
-@pytest.mark.parametrize("mode", ["Neighbourhood", "Detected flows", "Communities"])
+@pytest.mark.parametrize("mode", ["neighborhood", "flows", "communities"])
 def test_network_modes(mode):
     assert not run("network", network_mode=mode).exception
 
@@ -64,7 +66,7 @@ def test_page_with_a_minimal_dataset():
     for module in PAGES:
         app = run(module, **session)
         assert not app.exception, module
-    assert not run("network", network_mode="Detected flows", **session).exception
+    assert not run("network", network_mode="flows", **session).exception
 
 
 def test_risk_filters_and_configuration():
@@ -73,7 +75,7 @@ def test_risk_filters_and_configuration():
     app.run()
     assert len(app.dataframe[0].value) == 7
     app.slider[0].set_value(10)
-    next(button for button in app.button if button.label == "Apply and rescore").click().run()
+    next(button for button in app.button if button.label == "Применить и пересчитать").click().run()
     assert not app.exception
     assert app.session_state["config"].weight_amount == 0.10
 
@@ -86,4 +88,4 @@ def test_account_selection_is_shown():
 
 
 def test_disclaimer_text_is_the_agreed_one():
-    assert "not proof of financial crime" in DISCLAIMER
+    assert "не доказательство преступления" in DISCLAIMER
