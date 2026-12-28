@@ -31,8 +31,8 @@ MEDIUM_THRESHOLD = 40
 HIGH_THRESHOLD = 70  # also the "suspicious" cut-off in results.csv
 
 DISCLAIMER = (
-    "SilkWorm provides analytical risk indicators, not proof of financial crime. "
-    "All findings require independent human verification."
+    "Оценка риска — это аналитический индикатор, а не доказательство преступления. "
+    "Каждый вывод должен независимо проверить человек."
 )
 
 
@@ -107,8 +107,12 @@ class ScoringConfig:
 DEFAULT_CONFIG = ScoringConfig()
 
 
+# Level keys are internal identifiers; people always see these words.
+LEVEL_LABELS = {"Low": "Низкий", "Medium": "Средний", "High": "Высокий"}
+
+
 def risk_level(score: int) -> str:
-    """Map an integer score to its category."""
+    """Map an integer score to its category key."""
     if score >= HIGH_THRESHOLD:
         return "High"
     if score >= MEDIUM_THRESHOLD:
