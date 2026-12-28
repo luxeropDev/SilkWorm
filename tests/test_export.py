@@ -40,9 +40,9 @@ def test_identifiers_survive_unchanged(ledger):
 
 
 def test_invalid_scores_and_duplicates_are_refused(analysis):
-    with pytest.raises(ValueError, match="between"):
+    with pytest.raises(ValueError, match="от 0 до 100"):
         results_csv(analysis.transactions.assign(risk_score=101))
-    with pytest.raises(ValueError, match="unique"):
+    with pytest.raises(ValueError, match="не должны повторяться"):
         results_csv(pd.concat([analysis.transactions] * 2))
 
 
@@ -52,10 +52,16 @@ def test_working_export_cannot_start_a_formula():
     assert back["city"].tolist() == ["'=1+1", "Алматы"] and back["amount"].tolist() == [-5, 5]
 
 
+def test_working_export_shows_russian_levels(analysis):
+    exported = pd.read_csv(io.BytesIO(table_csv(analysis.transactions)))
+    assert set(exported["risk_level"]) <= {"Низкий", "Средний", "Высокий"}
+    assert exported["risk_score"].tolist() == analysis.transactions["risk_score"].tolist()
+
+
 def test_reports_carry_scores_and_the_disclaimer(analysis):
     report, account = dataset_report(analysis, "demo.csv"), account_report(analysis, "RING_A")
     assert DISCLAIMER in report and DISCLAIMER in account
-    assert "Money returns to RING_A" in report and "C1, C2, C3" in report
+    assert "Деньги вернулись на счёт RING_A" in report and "C1, C2, C3" in report
     assert f"{analysis.account_risk['RING_A'].score}/100" in account
 
 
@@ -63,8 +69,9 @@ def test_command_line(tmp_path, capsys):
     source, target = tmp_path / "in.csv", tmp_path / "out.csv"
     source.write_text("nonsense")
     assert main([str(source), "-o", str(target)]) == 1
-    assert "Missing required columns" in capsys.readouterr().err and not target.exists()
+    assert "Не хватает обязательных колонок" in capsys.readouterr().err and not target.exists()
     assert main([str(tmp_path / "absent.csv"), "-o", str(target)]) == 1
+    assert "файл не найден" in capsys.readouterr().err
 
 
 def test_committed_results_match_the_organizer_dataset(organizer_bytes):
