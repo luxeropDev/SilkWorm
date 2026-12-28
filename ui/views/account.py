@@ -8,7 +8,7 @@ from core.export.report_generator import account_report
 from core.text import counted, day, number, percent, transfers
 from ui import state
 from ui.charts.figures import CONFIG, transaction_map
-from ui.components.elements import account_picker, compact, facts, finding_card, header, no_data, panel, risk_panel, strip, transaction_table
+from ui.components.elements import account_picker, compact, facts, finding_list, header, no_data, panel, risk_panel, strip, transaction_table
 from ui.views.network import draw_neighborhood, legend
 
 
@@ -58,8 +58,7 @@ def render() -> None:
     st.subheader("Обнаруженные схемы", anchor=False)
     if not findings:
         st.caption("Счёт не участвует ни в одной обнаруженной схеме.")
-    for finding in findings:
-        finding_card(finding, "account", viewing=account)
+    finding_list(findings, "account", viewing=account)
 
     with panel("account_activity"):
         st.subheader("Операции по времени", anchor=False)

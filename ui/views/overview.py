@@ -8,9 +8,7 @@ from core.analytics.pipeline import Analysis
 from core.text import counted, number, percent
 from ui import state
 from ui.charts.figures import CONFIG, indicator_bars, score_histogram, transaction_map
-from ui.components.elements import compact, finding_card, header, no_data, panel, strip
-
-_SHOWN = 4
+from ui.components.elements import compact, finding_list, header, no_data, panel, strip
 
 
 def _summary(result: Analysis) -> str:
@@ -52,11 +50,7 @@ def render() -> None:
         st.subheader("Что проверить в первую очередь", anchor=False)
         if not result.findings:
             st.info("Схем из нескольких транзакций в этом наборе не найдено.")
-        everything = st.session_state.get("overview_all", False)
-        for finding in result.findings[: None if everything else _SHOWN]:
-            finding_card(finding, "overview")
-        if len(result.findings) > _SHOWN:
-            st.toggle(f"Показать все схемы ({len(result.findings)})", key="overview_all")
+        finding_list(result.findings, "overview")
     with right:
         st.subheader("Как распределены оценки", anchor=False)
         with panel("scores"):

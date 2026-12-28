@@ -101,6 +101,20 @@ def finding_card(finding: Finding, key: str, viewing: str | None = None) -> None
                 state.go("account", account=finding.accounts[0])
 
 
+_FEW, _MANY = 4, 40
+
+
+def finding_list(findings: list[Finding], key: str, viewing: str | None = None) -> None:
+    """Strongest patterns first; dense data can hold thousands, so the page never draws them all."""
+    everything = st.session_state.get(f"{key}_all", False)
+    for finding in findings[: _MANY if everything else _FEW]:
+        finding_card(finding, key, viewing)
+    if len(findings) > _FEW:
+        shown = min(_MANY, len(findings))
+        st.toggle(f"Показать все схемы ({len(findings)})" if shown == len(findings)
+                  else f"Показать первые {shown} из {number(len(findings))}; полный список есть в отчёте", key=f"{key}_all")
+
+
 def account_picker(result: Analysis, key: str) -> str:
     """Account selector shared by views; the choice follows the analyst between them."""
     accounts = result.accounts
