@@ -43,7 +43,7 @@ with st.container(key="sw_nav", horizontal=True):
         _links("link", [name for name in pages if name != "export"])
     with st.container(key="sw_export"):
         st.page_link(pages["export"], icon=":material/ios_share:")
-    with st.container(key="sw_menu"), st.popover("Меню"):
+    with st.container(key="sw_menu"), st.popover("Меню", key=f"menu_{page.url_path}"):  # a new key closes it after a jump
         with st.container(key="sw_panel_links"):
             _links("panel", list(pages))
         current = state.dataset()
