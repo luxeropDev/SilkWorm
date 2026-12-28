@@ -96,3 +96,32 @@ def test_communities_cover_every_connected_account_reproducibly(ledger):
     assert first.notna().all() and first.equals(second)
     assert first[["RING_A", "RING_B", "RING_C"]].nunique() == 1
     assert first["RING_A"] != first["SHOP1"]
+
+
+def test_empty_and_disconnected_graphs(ledger):
+    import networkx as nx
+    from core.network.graph_builder import build_graph
+    from core.network.network_analysis import detect_communities
+    empty = ledger.frame().head(0)
+    assert build_graph(empty).number_of_nodes() == 0 and detect_communities(empty) == {}
+    ledger.add("FAR", "2030-01-08 12:00", "ISLAND_A", "ISLAND_B", 5_000)
+    graph = analyze(ledger.frame()).graph
+    assert nx.number_weakly_connected_components(graph) >= 2
+    assert set(explore(graph, "ISLAND_A", steps=2).distance) == {"ISLAND_A", "ISLAND_B"}
+
+
+def test_finding_ids_are_unique_and_dates_follow_the_transactions(ledger):
+    result = analyze(scenarios.add_chain(scenarios.add_circle(ledger)).frame())
+    times = result.transactions.set_index("transaction_id")["timestamp"]
+    assert len({finding.finding_id for finding in result.findings}) == len(result.findings)
+    for finding in result.findings:
+        assert (finding.start, finding.end) == (times[list(finding.transaction_ids)].min(), times[list(finding.transaction_ids)].max())
+
+
+def test_repeated_transaction_reaches_the_graph_once():
+    from core.ingestion.validator import ingest
+    from tests.conftest import make_csv
+    row = "T1,2030-01-01 10:00:00,A,B,1000,card,X,1"
+    data = ingest(make_csv(row, row, "T2,2030-01-01 10:00:00,A,B,1000,card,X,1"))
+    assert analyze(data.valid).graph.number_of_edges() == 2  # T1 once, plus the separate parallel T2
+    assert len(data.invalid) == 1
