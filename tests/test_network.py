@@ -60,7 +60,7 @@ def test_circular_flow(ledger):
     circle, = findings(result, "circular")
     assert circle.transaction_ids == ("C1", "C2", "C3")
     assert circle.accounts == ("RING_A", "RING_B", "RING_C")
-    assert "97%" in circle.summary
+    assert "97\u00a0%" in circle.summary
     found = result.transaction_risk["C2"]
     assert found.level == "High" and found.indicators[0] == "circular"
     assert findings(result, "chain") == []  # the loop is not reported twice
