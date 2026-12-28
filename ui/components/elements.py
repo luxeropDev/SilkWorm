@@ -7,24 +7,45 @@ from html import escape
 import pandas as pd
 import streamlit as st
 
+from config.settings import LEVEL_LABELS
 from core.analytics.evidence import CHAIN, CIRCULAR, INDICATOR_LABELS, Finding
 from core.analytics.pipeline import Analysis
 from core.analytics.preprocessing import format_amount
 from core.analytics.risk_engine import RiskAssessment
+from core.text import counted, day_time, number, transactions
 from ui import state
-from ui.theme import shape_html
+from ui.theme import ACCENT, shape_html
 
 
-def header(title: str, lead: str) -> None:
-    st.title(title, anchor=False)
-    st.html(f'<p class="sw-lead">{escape(lead)}</p>')
+CHANNEL_LABELS = {"card": "Карта", "web": "Веб", "mobile": "Мобильный", "atm": "Банкомат"}
+
+
+def channel_label(channel: str) -> str:
+    return CHANNEL_LABELS.get(channel, channel)
+
+
+def header(title: str, lead: str, cover: bool = False) -> None:
+    """Large title on the left, one paragraph on the right."""
+    with st.container(key="sw_cover" if cover else "sw_header"):
+        left, right = st.columns([1.25, 1], gap="large", vertical_alignment="bottom")
+        left.title(title, anchor=False)
+        right.html(f'<p class="sw-lead">{escape(lead)}</p>')
+
+
+def panel(name: str):
+    """Cream surface for charts, graphs and evidence."""
+    return st.container(key=f"panel_{name}")
+
+
+def prose(text: str) -> None:
+    st.html(f'<p class="sw-prose">{escape(text)}</p>')
 
 
 def compact(value: float) -> str:
-    for limit, suffix in ((1e9, "B"), (1e6, "M"), (1e3, "K")):
+    for limit, suffix in ((1e9, "млрд"), (1e6, "млн"), (1e3, "тыс.")):
         if abs(value) >= limit:
-            return f"{value / limit:,.1f}{suffix}"
-    return f"{value:,.0f}"
+            return f"{number(value / limit, 1)}\u00a0{suffix}"
+    return number(value)
 
 
 def strip(items: list[tuple[str, str, str]]) -> None:
@@ -41,7 +62,7 @@ def facts(items: list[tuple[str, str]]) -> None:
 
 
 def level_html(level: str) -> str:
-    return f'<span class="sw-level">{shape_html(level)}{escape(level)} risk</span>'
+    return f'<span class="sw-level">{shape_html(level)}{LEVEL_LABELS[level]} риск</span>'
 
 
 def risk_panel(risk: RiskAssessment) -> None:
@@ -54,14 +75,14 @@ def risk_panel(risk: RiskAssessment) -> None:
         for item in risk.contributions)
     rows += "".join(
         f'<li><div class="head"><span>{escape(INDICATOR_LABELS[item.indicator])}</span>'
-        f'<span class="note">not added</span></div><p>{escape(item.text)}</p></li>'
+        f'<span class="note">не добавлено</span></div><p>{escape(item.text)}</p></li>'
         for item in risk.supporting)
     if not rows:
         rows = f"<li><p>{escape(risk.explanations[0])}</p></li>"
-    st.html(f'<div class="sw-score"><b>{risk.score}</b><span class="of">of 100</span>{level_html(risk.level)}</div>'
+    st.html(f'<div class="sw-score"><b>{risk.score}</b><span class="of">из 100</span>{level_html(risk.level)}</div>'
             f'<ul class="sw-reasons">{rows}</ul>')
     if risk.supporting:
-        st.caption("Signals marked “not added” describe the same event as a stronger one, so they do not raise the score.")
+        st.caption("Признаки с пометкой «не добавлено» описывают то же событие, что и более сильный признак, поэтому не повышают оценку.")
 
 
 def finding_card(finding: Finding, key: str, viewing: str | None = None) -> None:
@@ -69,14 +90,14 @@ def finding_card(finding: Finding, key: str, viewing: str | None = None) -> None
     with st.container(border=True, key=f"finding_{key}_{finding.finding_id}"):
         st.html(
             f'<div class="sw-finding"><strong>{escape(finding.title)}</strong>'
-            f'<div class="meta">{escape(INDICATOR_LABELS[finding.kind])}, {len(finding.transaction_ids)} transactions, '
-            f"{escape(format_amount(finding.amount))}, {finding.start:%d %b %H:%M}</div>"
+            f'<div class="meta">{escape(INDICATOR_LABELS[finding.kind])}, {transactions(len(finding.transaction_ids))}, '
+            f"{escape(format_amount(finding.amount))}, {day_time(finding.start)}</div>"
             f"<p>{escape(finding.summary)}</p></div>")
         with st.container(horizontal=True):
             if finding.kind in (CHAIN, CIRCULAR) and st.button(
-                    "Trace the flow", key=f"trace_{key}_{finding.finding_id}", icon=":material/route:"):
+                    "Проследить путь", key=f"trace_{key}_{finding.finding_id}", icon=":material/route:"):
                 state.go("network", finding=finding.finding_id)
-            if finding.accounts[0] != viewing and st.button(f"Open {finding.accounts[0]}", key=f"open_{key}_{finding.finding_id}", icon=":material/person_search:"):
+            if finding.accounts[0] != viewing and st.button(f"Открыть {finding.accounts[0]}", key=f"open_{key}_{finding.finding_id}", icon=":material/person_search:"):
                 state.go("account", account=finding.accounts[0])
 
 
@@ -88,33 +109,37 @@ def account_picker(result: Analysis, key: str) -> str:
     def remember() -> None:
         st.session_state.account = st.session_state[key]
 
-    labels = {name: f"{name}  ·  {score} {level}" for name, score, level in
+    labels = {name: f"{name}  ·  {score}, {LEVEL_LABELS[level].lower()} риск" for name, score, level in
               zip(accounts.index, accounts["risk_score"], accounts["risk_level"], strict=True)}
-    return st.selectbox("Account", accounts.index.tolist(), key=key, on_change=remember, format_func=labels.get,
-                        help="Sorted by risk. Type to search.")
+    return st.selectbox("Счёт", accounts.index.tolist(), key=key, on_change=remember, format_func=labels.get,
+                        help="Счета отсортированы по риску. Начните вводить номер, чтобы найти нужный.")
 
 
 _COLUMNS = {
-    "risk_score": st.column_config.ProgressColumn("Score", min_value=0, max_value=100, format="%d", width="small"),
-    "risk_level": st.column_config.TextColumn("Risk", width="small"),
+    "risk_score": st.column_config.ProgressColumn("Оценка", min_value=0, max_value=100, format="%d", width="small", color=ACCENT),
+    "risk_level": st.column_config.TextColumn("Риск", width="small"),
     "transaction_id": st.column_config.TextColumn("ID", width="small"),
-    "timestamp": st.column_config.DatetimeColumn("Time", format="YYYY-MM-DD HH:mm"),
-    "sender_account": st.column_config.TextColumn("Sender", width="small"),
-    "receiver_account": st.column_config.TextColumn("Receiver", width="small"),
-    "amount": st.column_config.NumberColumn("Amount, KZT", format="localized"),
-    "channel": st.column_config.TextColumn("Channel", width="small"),
-    "city": st.column_config.TextColumn("City", width="small"),
-    "sender_account_age_days": st.column_config.NumberColumn("Sender age, days"),
-    "indicators": st.column_config.TextColumn("Indicators", width="medium"),
-    "explanation": st.column_config.TextColumn("Why", width="large"),
-    "direction": st.column_config.TextColumn("Direction", width="small"),
-    "counterparty": st.column_config.TextColumn("Counterparty"),
+    "timestamp": st.column_config.DatetimeColumn("Время", format="DD.MM.YYYY HH:mm"),
+    "sender_account": st.column_config.TextColumn("Отправитель", width="small"),
+    "receiver_account": st.column_config.TextColumn("Получатель", width="small"),
+    "amount": st.column_config.NumberColumn("Сумма, ₸", format="localized"),
+    "channel": st.column_config.TextColumn("Канал", width="small"),
+    "city": st.column_config.TextColumn("Город", width="small"),
+    "sender_account_age_days": st.column_config.NumberColumn("Возраст счёта, дней"),
+    "indicators": st.column_config.TextColumn("Индикаторы", width="medium"),
+    "explanation": st.column_config.TextColumn("Объяснение", width="large"),
+    "direction": st.column_config.TextColumn("Направление", width="small"),
+    "counterparty": st.column_config.TextColumn("Контрагент"),
 }
 
 
 def transaction_table(table: pd.DataFrame, columns: list[str], key: str, height: int = 430) -> str | None:
     """Virtualised, sortable table. Returns the selected transaction id."""
     shown = table[columns].reset_index(drop=True)
+    if "risk_level" in shown:
+        shown["risk_level"] = shown["risk_level"].map(LEVEL_LABELS)
+    if "channel" in shown:
+        shown["channel"] = shown["channel"].map(channel_label)
     event = st.dataframe(shown, hide_index=True, height=height if len(shown) > 10 else "content", column_config=_COLUMNS, key=key,
                          on_select="rerun", selection_mode="single-row")
     rows = event.selection.rows
@@ -123,22 +148,23 @@ def transaction_table(table: pd.DataFrame, columns: list[str], key: str, height:
 
 def transaction_detail(result: Analysis, transaction_id: str, key: str) -> None:
     row = result.transactions.set_index("transaction_id").loc[transaction_id]
-    st.subheader(f"Transaction {transaction_id}", anchor=False)
-    left, right = st.columns([1, 1.7], gap="large")
+    with panel(f"detail_{key}"):
+        st.subheader(f"Транзакция {transaction_id}", anchor=False)
+        left, right = st.columns([1, 1.7], gap="large")
     with left:
-        age = "unknown" if pd.isna(row.sender_account_age_days) else f"{row.sender_account_age_days:.0f} days"
-        facts([("Amount", format_amount(row.amount)), ("Time", f"{row.timestamp:%Y-%m-%d %H:%M:%S}"),
-               ("Route", f"{row.sender_account} → {row.receiver_account}"),
-               ("Channel, city", f"{row.channel}, {row.city}"), ("Sender account age", age)])
+        age = "не указан" if pd.isna(row.sender_account_age_days) else counted(int(row.sender_account_age_days), "день", "дня", "дней")
+        facts([("Сумма", format_amount(row.amount)), ("Время", f"{row.timestamp:%d.%m.%Y %H:%M:%S}"),
+               ("Направление", f"{row.sender_account} → {row.receiver_account}"),
+               ("Канал, город", f"{channel_label(row.channel)}, {row.city}"), ("Возраст счёта отправителя", age)])
         with st.container(horizontal=True):
             for account in dict.fromkeys([row.sender_account, row.receiver_account]):
-                if st.button(f"Open {account}", key=f"{key}_{account}", icon=":material/person_search:"):
+                if st.button(f"Открыть {account}", key=f"{key}_{account}", icon=":material/person_search:"):
                     state.go("account", account=account)
     with right:
         risk_panel(result.transaction_risk[transaction_id])
 
 
 def no_data() -> None:
-    st.info("No dataset is loaded yet. Upload a transaction CSV to start the analysis.", icon=":material/upload_file:")
-    if st.button("Go to Data Explorer", type="primary"):
+    st.info("Набор данных ещё не загружен. Загрузите CSV с транзакциями, чтобы начать анализ.", icon=":material/upload_file:")
+    if st.button("Загрузить данные", type="primary"):
         state.go("data")
