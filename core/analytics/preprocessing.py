@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 
 from config.settings import ScoringConfig
+from core.text import number
 
 
 def ramp(value: float, start: float, full: float) -> float:
@@ -42,12 +43,12 @@ def hours_between(earlier: pd.Timestamp, later: pd.Timestamp) -> float:
 
 
 def format_amount(value: float) -> str:
-    return f"{value:,.0f} KZT"
+    return f"{number(value)}\u00a0₸"
 
 
 def format_gap(hours: float) -> str:
     if hours < 1:
-        return f"{max(1, round(hours * 60))} min"
+        return f"{max(1, round(hours * 60))}\u00a0мин"
     if hours < 48:
-        return f"{hours:.1f} h"
-    return f"{hours / 24:.1f} days"
+        return f"{number(hours, 1)}\u00a0ч"
+    return f"{number(hours / 24, 1)}\u00a0сут"
