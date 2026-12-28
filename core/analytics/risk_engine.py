@@ -35,7 +35,7 @@ FAMILIES: dict[str, str] = {
 _CONTEXT_NEEDS = {"flow", "concentration"}
 _CONTEXT_MIN_IMPACT = 0.4
 
-NO_EVIDENCE = "No risk indicator was triggered; amount, timing and fund flow look ordinary."
+NO_EVIDENCE = "Индикаторы риска не сработали: сумма, время и движение средств выглядят обычно."
 
 
 @dataclass(frozen=True)

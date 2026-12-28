@@ -18,6 +18,7 @@ from core.network.chain_detection import find_paths
 from core.network.flow_links import find_flow_links
 from core.network.graph_builder import build_graph
 from core.network.network_analysis import detect_communities
+from core.text import counted
 
 
 @dataclass
@@ -34,13 +35,17 @@ class Analysis:
         return [finding for finding in self.findings if account in finding.accounts]
 
 
+def _days(age: float) -> str:
+    return counted(int(age), "день", "дня", "дней")
+
+
 def _add_account_age(frame: pd.DataFrame, config: ScoringConfig, book: EvidenceBook) -> None:
     """Context only: the risk engine ignores it without flow or concentration evidence."""
     young = frame[frame["sender_account_age_days"] <= config.new_account_days]
     for row, account, age in zip(young.index, young["sender_account"], young["sender_account_age_days"], strict=True):
-        book.on_transaction(row, NEW_ACCOUNT, 1.0, f"The sender account was only {age:.0f} days old (context, not a ground by itself).")
+        book.on_transaction(row, NEW_ACCOUNT, 1.0, f"Счёту отправителя всего {_days(age)}. Это контекст, а не самостоятельное основание.")
     for account, age in young.groupby("sender_account")["sender_account_age_days"].min().items():
-        book.on_account(account, NEW_ACCOUNT, 1.0, f"The account was {age:.0f} days old when it first sent money (context only).")
+        book.on_account(account, NEW_ACCOUNT, 1.0, f"При первой отправке денег счёту было {_days(age)}. Это только контекст.")
 
 
 def analyze(valid: pd.DataFrame, config: ScoringConfig = DEFAULT_CONFIG) -> Analysis:
