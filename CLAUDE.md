@@ -7,5 +7,7 @@
 - Results must stay deterministic: sort before iterating over groups or sets.
 - City, channel and account age must never produce a high score on their own.
 - `st.html` removes inline SVG; draw small shapes with CSS. Escape every value that comes from a dataset.
-- Documentation is in Russian, the interface is in English.
+- Everything the user sees is in Russian: interface, reports, CLI, documentation. Column names such as `risk_score` stay as they are.
+- Level keys stay `Low/Medium/High` in code; show them through `LEVEL_LABELS`. Format numbers, dates and plurals with `core/text.py`.
+- `static/ru.js` translates Streamlit's own strings; recheck it after a Streamlit upgrade. Lexend has no Cyrillic, so Russian text uses Montserrat.
 - Git: work on the current branch, do not push, no co-author trailers.
