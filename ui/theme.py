@@ -175,10 +175,11 @@ button[data-variant="segmented_control"][data-selected] p {{ color: {ON_ACTION} 
 }}
 @media (max-width: 640px) {{
   [data-testid="stColumn"] {{ min-width: 100% !important; }}
+  .stMain [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]) {{ row-gap: .9rem; }}
   /* The graph keeps a readable size and scrolls sideways inside its panel. */
-  .st-key-panel_graph, .st-key-panel_account_graph, .st-key-panel_flow {{ overflow-x: auto; }}
+  .st-key-panel_graph, .st-key-panel_account_graph, .st-key-panel_flow {{ overflow-x: auto !important; }}
   .st-key-panel_graph > div:has([data-testid="stPlotlyChart"]), .st-key-panel_account_graph > div:has([data-testid="stPlotlyChart"]),
-  .st-key-panel_flow > div:has([data-testid="stPlotlyChart"]) {{ min-width: 720px; }}
+  .st-key-panel_flow > div:has([data-testid="stPlotlyChart"]) {{ min-width: 720px !important; }}
   .stMainBlockContainer {{ padding: 92px 15px 2rem; }}
   .st-key-sw_nav {{ height: 54px; border-radius: 27px; padding: 0 12px 0 18px; }}
   .st-key-sw_nav .st-key-sw_export a[data-testid] {{ height: 36px; padding: 0 14px !important; }}
