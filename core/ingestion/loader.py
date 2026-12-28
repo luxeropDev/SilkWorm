@@ -24,27 +24,27 @@ class RawTable:
 
 def _decode(content: bytes, notes: list[str]) -> str:
     if b"\x00" in content[:4096]:
-        raise DataFileError("This looks like a binary file. Export the data as a UTF-8 CSV and upload it again.")
+        raise DataFileError("Похоже, это двоичный файл, а не таблица. Сохраните данные как CSV в кодировке UTF-8 и загрузите снова.")
     try:
         return content.decode("utf-8-sig")
     except UnicodeDecodeError:
-        notes.append("The file is not UTF-8; it was read as Windows-1251. Check that city names look right.")
+        notes.append("Файл не в кодировке UTF-8, поэтому прочитан как Windows-1251. Проверьте, что названия городов отображаются верно.")
         return content.decode("cp1251", errors="replace")
 
 
 def load_csv(content: bytes) -> RawTable:
     """Parse CSV bytes. Rows with the wrong number of fields are kept aside, not dropped."""
     if not content.strip():
-        raise DataFileError("The file is empty. Upload a CSV with a header row and at least one transaction.")
+        raise DataFileError("Файл пуст. Загрузите CSV со строкой заголовков и хотя бы одной транзакцией.")
     if len(content) > MAX_UPLOAD_BYTES:
-        raise DataFileError(f"The file is larger than {MAX_UPLOAD_BYTES // 1024 ** 2} MB. Split it into smaller periods.")
+        raise DataFileError(f"Файл больше {MAX_UPLOAD_BYTES // 1024 ** 2} МБ. Разделите его на более короткие периоды.")
 
     notes: list[str] = []
     text = _decode(content, notes)
     first_line = text.lstrip().splitlines()[0]
     delimiter = max(",;\t", key=first_line.count)
     if delimiter != "," and first_line.count(delimiter):
-        notes.append("The file does not use a comma delimiter; the delimiter was detected automatically.")
+        notes.append("Поля разделены не запятой; разделитель определён автоматически.")
 
     reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter)
     header: list[str] | None = None
@@ -64,10 +64,10 @@ def load_csv(content: bytes) -> RawTable:
                 rows.append(row)
                 lines.append(reader.line_num)
     except csv.Error as exc:
-        raise DataFileError(f"The CSV structure is broken near line {reader.line_num}: {exc}.") from exc
+        raise DataFileError(f"Структура CSV нарушена около строки {reader.line_num}. Проверьте кавычки и разделители.") from exc
 
     if not rows and not malformed:
-        raise DataFileError("The file has a header but no transactions.")
+        raise DataFileError("В файле есть заголовок, но нет ни одной транзакции.")
 
     frame = pd.DataFrame(rows, columns=header, dtype=object)[list(REQUIRED_COLUMNS)].copy()
     frame["source_line"] = pd.Series(lines, dtype="int64")
@@ -78,12 +78,12 @@ def _check_header(header: list[str], notes: list[str]) -> None:
     missing = [column for column in REQUIRED_COLUMNS if column not in header]
     if missing:
         raise DataFileError(
-            f"Missing required column{'s' if len(missing) > 1 else ''}: {', '.join(missing)}. "
-            f"Expected columns: {', '.join(REQUIRED_COLUMNS)} (any order)."
+            f"{'Не хватает обязательных колонок' if len(missing) > 1 else 'Не хватает обязательной колонки'}: "
+            f"{', '.join(missing)}. Нужны колонки: {', '.join(REQUIRED_COLUMNS)} (порядок любой)."
         )
     repeated = sorted({column for column in header if column and header.count(column) > 1})
     if repeated:
-        raise DataFileError(f"The header repeats these columns: {', '.join(repeated)}. Keep one of each.")
-    extra = [column or "(unnamed)" for column in header if column not in REQUIRED_COLUMNS]
+        raise DataFileError(f"В заголовке повторяются колонки: {', '.join(repeated)}. Оставьте по одной.")
+    extra = [column or "(без названия)" for column in header if column not in REQUIRED_COLUMNS]
     if extra:
-        notes.append(f"Extra columns were ignored: {', '.join(extra[:10])}.")
+        notes.append(f"Лишние колонки не учитываются: {', '.join(extra[:10])}.")
