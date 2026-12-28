@@ -47,10 +47,11 @@ def report_pass_through(frame: pd.DataFrame, links: list[FlowLink], book: Eviden
 
 def report_paths(frame: pd.DataFrame, paths: list[FlowPath], config: ScoringConfig, book: EvidenceBook) -> None:
     in_cycles = {row for path in paths if path.is_cycle for row in path.rows}
+    amount, times = frame["amount"], frame["timestamp"]
     for path in paths:
-        part = frame.loc[list(path.rows)]
-        first, last = float(part["amount"].iloc[0]), float(part["amount"].iloc[-1])
-        span = format_gap(hours_between(part["timestamp"].iloc[0], part["timestamp"].iloc[-1]))
+        start, end = path.rows[0], path.rows[-1]
+        first, last = float(amount.at[start]), float(amount.at[end])
+        span = format_gap(hours_between(times.at[start], times.at[end]))
         route = " → ".join(path.accounts)
         if path.is_cycle:
             _report_cycle(frame, path, first, last, span, route, book)
@@ -83,7 +84,7 @@ def _report_chain(frame, path: FlowPath, config, first, last, span, route, book:
     roles = [("источник", _ORIGIN_ROLE), *[("посредник", 1.0)] * len(path.intermediaries), ("конечный получатель", _END_ROLE)]
     for account, (role, factor) in zip(path.accounts, roles, strict=True):
         book.on_account(account, CHAIN, factor * strength, f"Роль в цепочке ({transfers(length)}) — {role}: {route}.")
-    amounts = frame.loc[list(path.rows), "amount"].to_numpy(dtype=float)
+    amounts = frame["amount"].loc[list(path.rows)].to_numpy(dtype=float)
     split = bool((amounts[1:] < config.flow_min_ratio * amounts[:-1]).any())
     movement = f"Вошло {format_amount(first)}, вышло {format_amount(last)}"
     if split:
