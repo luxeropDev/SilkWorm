@@ -2,37 +2,63 @@
 
 from __future__ import annotations
 
+import logging
 from html import escape
 
 import streamlit as st
 
 from config.settings import DISCLAIMER, PROJECT_ROOT
+from core.text import transactions
 from ui import state
 from ui.theme import apply_theme
 from ui.views import account, data_explorer, export, network, overview, risk_intelligence
 
-st.set_page_config(page_title="SilkWorm", page_icon=str(PROJECT_ROOT / "static" / "mark.svg"), layout="wide")
+st.set_page_config(page_title="SilkWorm", page_icon=str(PROJECT_ROOT / "static" / "icon.svg"), layout="wide",
+                   initial_sidebar_state="collapsed")
 apply_theme()
 state.initialise()
 
 pages = {
-    "overview": st.Page(overview.render, title="Overview", icon=":material/dashboard:", default=True),
-    "data": st.Page(data_explorer.render, title="Data Explorer", icon=":material/table_view:", url_path="data"),
-    "risk": st.Page(risk_intelligence.render, title="Risk Intelligence", icon=":material/policy:", url_path="risk"),
-    "network": st.Page(network.render, title="Network Investigation", icon=":material/hub:", url_path="network"),
-    "account": st.Page(account.render, title="Account Investigation", icon=":material/person_search:", url_path="account"),
-    "export": st.Page(export.render, title="Export and Reports", icon=":material/ios_share:", url_path="export"),
+    "overview": st.Page(overview.render, title="Обзор", default=True),
+    "data": st.Page(data_explorer.render, title="Анализ данных", url_path="data"),
+    "risk": st.Page(risk_intelligence.render, title="Анализ рисков", url_path="risk"),
+    "network": st.Page(network.render, title="Исследование связей", url_path="network"),
+    "account": st.Page(account.render, title="Анализ счёта", url_path="account"),
+    "export": st.Page(export.render, title="Экспорт и отчёты", url_path="export"),
 }
 st.session_state.pages = pages
-page = st.navigation(list(pages.values()))
-st.logo(str(PROJECT_ROOT / "static" / "logo.svg"), size="large", icon_image=str(PROJECT_ROOT / "static" / "mark.svg"))
+page = st.navigation(list(pages.values()), position="hidden")
 
-page.run()
 
-with st.sidebar:
-    current = state.dataset()
-    if current is not None:
-        scoring = "default scoring" if state.is_default_config() else "custom scoring"
-        st.html(f'<div class="sw-side">Dataset<br><b>{escape(st.session_state.source_name)}</b><br>'
-                f"{len(current.valid):,} transactions, {scoring}</div>")
-    st.html(f'<div class="sw-side">{escape(DISCLAIMER)}</div>')
+def _links(place: str, names: list[str]) -> None:
+    for name in names:
+        with st.container(key=f"sw_{place}_{name}" + ("_active" if pages[name] is page else "")):
+            st.page_link(pages[name])
+
+
+with st.container(key="sw_nav", horizontal=True):
+    with st.container(key="sw_home"):
+        st.page_link(pages["overview"], label="SilkWorm, на главную")
+    with st.container(key="sw_links", horizontal=True):
+        _links("link", [name for name in pages if name != "export"])
+    with st.container(key="sw_export"):
+        st.page_link(pages["export"], icon=":material/ios_share:")
+    with st.container(key="sw_menu"), st.popover("Меню"):
+        with st.container(key="sw_panel_links"):
+            _links("panel", list(pages))
+        current = state.dataset()
+        if current is not None:
+            scoring = "стандартные" if state.is_default_config() else "изменены"
+            st.html(f'<div class="sw-side">Набор данных<br><b>{escape(st.session_state.source_name)}</b><br>'
+                    f"{transactions(len(current.valid))}<br>Параметры оценки: {scoring}</div>")
+        else:
+            st.html('<div class="sw-side">Набор данных не загружен</div>')
+
+try:
+    page.run()
+except Exception:  # the last resort: an analyst must never see a traceback
+    logging.getLogger("silkworm").exception("Page failed")
+    st.error("Не удалось показать раздел. Обновите страницу или загрузите файл заново. Подробности записаны в терминале.",
+             icon=":material/error:")
+
+st.html(f'<footer class="sw-foot">{escape(DISCLAIMER)}</footer>')
