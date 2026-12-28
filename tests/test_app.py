@@ -89,3 +89,36 @@ def test_account_selection_is_shown():
 
 def test_disclaimer_text_is_the_agreed_one():
     assert "не доказательство преступления" in DISCLAIMER
+
+
+def test_organizer_dataset_is_recognised_by_content():
+    """A different file with the same name must not be presented as the organizer dataset."""
+    import hashlib
+    content = make_csv("T1,2030-01-01 10:00:00,A,B,1000,card,X,1")
+    other = run("data_explorer", content=content, digest=hashlib.sha256(content).hexdigest(), source_name=ORGANIZER_DATASET.name)
+    assert any(button.label == "Вернуть набор организаторов" for button in other.button)
+    assert not any(button.label == "Вернуть набор организаторов" for button in run("data_explorer").button)
+
+
+@pytest.mark.parametrize(("content", "message"), [
+    (b"", "Файл пуст"), (b"\x89PNG\x00\x00", "двоичный файл"), (b"transaction_id,timestamp\nT1,x\n", "Не хватает обязательных колонок"),
+])
+def test_unreadable_upload_keeps_the_previous_dataset(content, message):
+    app = run("data_explorer")
+    digest = app.session_state["digest"]
+    app.file_uploader[0].upload("broken.csv", content, "text/csv").run()
+    assert not app.exception
+    assert any(message in error.value for error in app.error)
+    assert app.session_state["digest"] == digest
+
+
+def test_failing_page_shows_a_message_instead_of_a_traceback(monkeypatch):
+    from ui.views import overview
+
+    def fail():
+        raise RuntimeError("internal detail")
+    monkeypatch.setattr(overview, "render", fail)
+    app = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=60).run()
+    assert not app.exception
+    assert "Не удалось показать раздел" in app.error[0].value
+    assert "internal detail" not in app.error[0].value
