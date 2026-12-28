@@ -42,8 +42,8 @@ def _windows(times: np.ndarray, hours: float, minimum: int) -> list[np.ndarray]:
     return [np.arange(start, end) for start, end in episodes]
 
 
-def _seconds(group: pd.DataFrame) -> np.ndarray:
-    return (group["timestamp"] - group["timestamp"].iloc[0]).dt.total_seconds().to_numpy()
+def _seconds(frame: pd.DataFrame) -> np.ndarray:
+    return (frame["timestamp"] - frame["timestamp"].min()).dt.total_seconds().to_numpy()
 
 
 def detect_amount(frame: pd.DataFrame, context: DatasetContext, config: ScoringConfig, book: EvidenceBook) -> None:
@@ -52,7 +52,8 @@ def detect_amount(frame: pd.DataFrame, context: DatasetContext, config: ScoringC
     Short histories are shrunk towards the dataset, so a first-ever transfer is
     judged against the whole population instead of against nothing.
     """
-    logs = np.log(frame["amount"].to_numpy(dtype=float))
+    amounts = frame["amount"].to_numpy(dtype=float)
+    logs = np.log(amounts)
     global_center, global_scale = float(np.median(logs)), _robust_scale(logs)
     prior = config.amount_prior_strength
     for account, positions in sorted(frame.groupby("sender_account").indices.items()):
@@ -65,7 +66,9 @@ def detect_amount(frame: pd.DataFrame, context: DatasetContext, config: ScoringC
             center = weight * own_center + (1 - weight) * global_center
             scale = max(config.amount_min_scale, weight * own_scale + (1 - weight) * global_scale)
             z = (logs[position] - center) / scale
-            amount = float(frame["amount"].iat[position])
+            if z <= config.amount_z_start:
+                continue
+            amount = float(amounts[position])
             strength = ramp(z, config.amount_z_start, config.amount_z_full) * context.materiality(amount)
             if strength <= 0:
                 continue
@@ -85,9 +88,10 @@ def detect_timing(frame: pd.DataFrame, context: DatasetContext, config: ScoringC
         clock = frame["timestamp"].iat[position].strftime("%H:%M")
         book.on_transaction(position, NIGHT, 1.0, f"Made at {clock}, inside the night window ({window}).")
 
-    for account, group in frame.groupby("sender_account", sort=True):
-        for members in _windows(_seconds(group), config.burst_window_minutes / 60, config.burst_min_count):
-            part = group.iloc[members]
+    seconds = _seconds(frame)
+    for account, rows in sorted(frame.groupby("sender_account").indices.items()):
+        for members in _windows(seconds[rows], config.burst_window_minutes / 60, config.burst_min_count):
+            part = frame.iloc[rows[members]]
             at_night = bool(night[part.index].mean() >= 0.5)
             receivers = part["receiver_account"].nunique()
             total = float(part["amount"].sum())
@@ -125,12 +129,15 @@ def detect_fan_in(frame: pd.DataFrame, context: DatasetContext, config: ScoringC
     nearly everything at once. The share of the account's senders that appear in
     the episode separates the two.
     """
-    for account, group in frame.groupby("receiver_account", sort=True):
-        all_senders = group["sender_account"].nunique()
+    seconds = _seconds(frame)
+    by_receiver = frame.groupby("receiver_account")
+    sender_counts = by_receiver["sender_account"].nunique().to_dict()
+    for account, rows in sorted(by_receiver.indices.items()):
+        all_senders = sender_counts[account]
         if all_senders < config.fan_in_min_senders:
             continue
-        for members in _windows(_seconds(group), config.fan_in_window_hours, config.fan_in_min_senders):
-            part = group.iloc[members]
+        for members in _windows(seconds[rows], config.fan_in_window_hours, config.fan_in_min_senders):
+            part = frame.iloc[rows[members]]
             senders = part["sender_account"].nunique()
             if senders < config.fan_in_min_senders:
                 continue

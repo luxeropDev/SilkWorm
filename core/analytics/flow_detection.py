@@ -78,7 +78,11 @@ def _report_chain(frame, path: FlowPath, config, first, last, span, route, book:
     roles = [("origin", _ORIGIN_ROLE), *[("intermediary", 1.0)] * len(path.intermediaries), ("final recipient", _END_ROLE)]
     for account, (role, factor) in zip(path.accounts, roles, strict=True):
         book.on_account(account, CHAIN, factor * strength, f"Is the {role} in a chain of {length} transfers: {route}.")
+    amounts = frame.loc[list(path.rows), "amount"].to_numpy(dtype=float)
+    split = bool((amounts[1:] < config.flow_min_ratio * amounts[:-1]).any())
+    movement = f"{format_amount(first)} went in, {format_amount(last)} came out"
+    if split:
+        movement = f"{format_amount(first)} went in and was split; this branch carried {format_amount(last)}"
     book.add_finding(kind=CHAIN, title=f"{path.accounts[0]} to {path.accounts[-1]} via {len(path.intermediaries)} intermediaries",
-                     summary=f"{route}. {format_amount(first)} went in, {format_amount(last)} came out, in {span}"
-                             + (", ending at an ATM." if at_atm else "."),
+                     summary=f"{route}. {movement}, in {span}" + (", ending at an ATM." if at_atm else "."),
                      accounts=path.accounts, rows=path.rows, frame=frame, amount=first, strength=strength)
