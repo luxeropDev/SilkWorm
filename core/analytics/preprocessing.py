@@ -1,0 +1,53 @@
+"""Shared numeric helpers and the per-dataset context used by all detectors."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+import pandas as pd
+
+from config.settings import ScoringConfig
+
+
+def ramp(value: float, start: float, full: float) -> float:
+    """Linear 0..1 strength between two evidence levels."""
+    if full <= start:
+        return float(value >= full)
+    return float(min(1.0, max(0.0, (value - start) / (full - start))))
+
+
+@dataclass(frozen=True)
+class DatasetContext:
+    """What 'a material amount' means in this particular dataset."""
+
+    amount_low: float
+    amount_high: float
+
+    def materiality(self, amount: float) -> float:
+        """0 for everyday sums, 1 for sums at the top of the dataset (log scale)."""
+        return ramp(float(np.log(amount)), float(np.log(self.amount_low)), float(np.log(self.amount_high)))
+
+
+def build_context(transactions: pd.DataFrame, config: ScoringConfig) -> DatasetContext:
+    amount = transactions["amount"]
+    return DatasetContext(
+        amount_low=float(amount.quantile(config.materiality_low_quantile)),
+        amount_high=float(amount.quantile(config.materiality_high_quantile)),
+    )
+
+
+def hours_between(earlier: pd.Timestamp, later: pd.Timestamp) -> float:
+    return (later - earlier).total_seconds() / 3600
+
+
+def format_amount(value: float) -> str:
+    return f"{value:,.0f} KZT"
+
+
+def format_gap(hours: float) -> str:
+    if hours < 1:
+        return f"{max(1, round(hours * 60))} min"
+    if hours < 48:
+        return f"{hours:.1f} h"
+    return f"{hours / 24:.1f} days"
