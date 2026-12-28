@@ -14,6 +14,7 @@ from core.analytics.evidence import AMOUNT, BURST, FAN_IN, NIGHT, STRUCTURING, E
 from core.analytics.preprocessing import (
     DatasetContext, format_amount, format_gap, hours_between, ramp,
 )
+from core.text import counted, number, percent, plural, transfers
 
 
 def is_night(hours, config: ScoringConfig):
@@ -73,8 +74,9 @@ def detect_amount(frame: pd.DataFrame, context: DatasetContext, config: ScoringC
             if strength <= 0:
                 continue
             times = float(np.exp(logs[position] - center))
-            basis = "this account's usual activity" if weight >= 0.5 else "the typical level (little account history)"
-            text = f"Amount {format_amount(amount)} is about {times:,.0f}x {basis}."
+            basis = ("обычных операций этого счёта" if weight >= 0.5
+                     else "типичного уровня по набору (у счёта мало истории)")
+            text = f"Сумма {format_amount(amount)} примерно в {number(times)} {plural(round(times), 'раз', 'раза', 'раз')} больше {basis}."
             book.on_transaction(position, AMOUNT, strength, text)
             strongest = max(strongest, (strength, text))
         book.on_account(account, AMOUNT, *strongest)
@@ -83,10 +85,10 @@ def detect_amount(frame: pd.DataFrame, context: DatasetContext, config: ScoringC
 def detect_timing(frame: pd.DataFrame, context: DatasetContext, config: ScoringConfig, book: EvidenceBook) -> None:
     """Night transfers and rapid outgoing sequences."""
     night = np.asarray(is_night(frame["timestamp"].dt.hour.to_numpy(), config))
-    window = f"{config.night_start_hour:02d}:00-{config.night_end_hour:02d}:00"
+    window = f"{config.night_start_hour:02d}:00–{config.night_end_hour:02d}:00"
     for position in np.flatnonzero(night):
         clock = frame["timestamp"].iat[position].strftime("%H:%M")
-        book.on_transaction(position, NIGHT, 1.0, f"Made at {clock}, inside the night window ({window}).")
+        book.on_transaction(position, NIGHT, 1.0, f"Операция в {clock} попадает в ночной интервал ({window}).")
 
     seconds = _seconds(frame)
     for account, rows in sorted(frame.groupby("sender_account").indices.items()):
@@ -101,23 +103,22 @@ def detect_timing(frame: pd.DataFrame, context: DatasetContext, config: ScoringC
             strength *= 1.0 if at_night else config.daytime_burst_factor
             strength *= config.payout_factor if payout else 1.0
             span = format_gap(hours_between(part["timestamp"].iloc[0], part["timestamp"].iloc[-1]))
-            text = f"One of {len(part)} outgoing transfers to {receivers} recipient{'s' if receivers > 1 else ''} within {span}"
-            text += " at night." if at_night else "."
+            series = f"{transfers(len(part))} на {counted(receivers, 'счёт', 'счёта', 'счетов')} за {span}"
+            series += " ночью" if at_night else ""
+            text = f"Входит в серию: {series}."
             if payout:
-                text += " The shape resembles a scheduled mass payout, so its weight is reduced."
+                text += " Похоже на плановую массовую выплату, поэтому вес снижен."
             for row in part.index:
                 book.on_transaction(row, BURST, strength, text)
-            sent = f"Sent {len(part)} transfers totalling {format_amount(total)} within {span}"
-            sent += " at night." if at_night else "."
+            sent = f"Отправлена серия: {series}, всего {format_amount(total)}."
             book.on_account(account, BURST, strength, sent)
             if at_night:
-                book.on_account(account, NIGHT, 1.0, f"A transfer sequence was made during the night window ({window}).")
+                book.on_account(account, NIGHT, 1.0, f"Серия переводов сделана в ночной интервал ({window}).")
                 if strength >= 0.5:
                     book.add_finding(
-                        kind=BURST, title=f"Night transfer series from {account}",
-                        summary=f"{len(part)} transfers to {receivers} accounts within {span}, starting at "
-                                f"{part['timestamp'].iloc[0]:%H:%M}. Consistent with account takeover; the account "
-                                "holder may be the victim.",
+                        kind=BURST, title=f"Ночная серия переводов со счёта {account}",
+                        summary=f"{series[0].upper()}{series[1:]}, начало в {part['timestamp'].iloc[0]:%H:%M}. "
+                                "Так бывает при захвате доступа к счёту, поэтому владелец может быть пострадавшим.",
                         accounts=[account, *part["receiver_account"]], rows=part.index, frame=frame,
                         amount=total, strength=strength)
 
@@ -151,18 +152,18 @@ def detect_fan_in(frame: pd.DataFrame, context: DatasetContext, config: ScoringC
             if strength <= 0:
                 continue
             span = format_gap(hours_between(part["timestamp"].iloc[0], part["timestamp"].iloc[-1]))
-            text = (f"{account} received money from {senders} distinct senders within {span} "
-                    f"({share:.0%} of all senders it ever had).")
+            origin = f"{number(senders)} {plural(senders, 'разного отправителя', 'разных отправителей', 'разных отправителей')}"
+            text = f"{account} получил деньги от {origin} за {span} ({percent(share)} всех его отправителей)."
             if uniform:
-                text += " The amounts are almost identical, as in an ordinary group collection, so the weight is reduced."
+                text += " Суммы почти одинаковы, как при обычном сборе средств, поэтому вес снижен."
             for row in part.index:
                 book.on_transaction(row, FAN_IN, strength, text)
             book.on_account(account, FAN_IN, strength, text)
             if strength >= 0.5:
                 book.add_finding(
-                    kind=FAN_IN, title=f"{account} collects from {senders} senders",
-                    summary=f"{len(part)} deposits totalling {format_amount(total)} within {span}. "
-                            "The senders may be victims rather than participants.",
+                    kind=FAN_IN, title=f"{account} собирает деньги от {counted(senders, 'отправителя', 'отправителей', 'отправителей')}",
+                    summary=f"{counted(len(part), 'поступление', 'поступления', 'поступлений')} на {format_amount(total)} за {span}. "
+                            "Отправители могут быть пострадавшими, а не участниками.",
                     accounts=[account, *part["sender_account"]], rows=part.index, frame=frame,
                     amount=total, strength=strength)
 
@@ -180,18 +181,17 @@ def detect_structuring(frame: pd.DataFrame, config: ScoringConfig, book: Evidenc
             total = float(part["amount"].sum())
             strength = ramp(len(part), config.structuring_min_count - 2, config.structuring_min_count + 1)
             span = format_gap(hours_between(part["timestamp"].iloc[0], part["timestamp"].iloc[-1]))
-            text = (f"One of {len(part)} transfers sized just below {format_amount(level)} "
-                    f"within {span}, {format_amount(total)} in total.")
+            series = f"{transfers(len(part))} чуть ниже {format_amount(level)} за {span}, всего {format_amount(total)}"
             for row in part.index:
-                book.on_transaction(row, STRUCTURING, strength, text)
-            book.on_account(account, STRUCTURING, strength, "Sent " + text[len("One of "):])
+                book.on_transaction(row, STRUCTURING, strength, f"Входит в серию: {series}.")
+            book.on_account(account, STRUCTURING, strength, f"Отправлена серия: {series}.")
             for receiver, received in part.groupby("receiver_account", sort=True):
                 if len(received) >= config.structuring_min_count:
                     book.on_account(receiver, STRUCTURING, 0.7 * strength,
-                                    f"Received {len(received)} transfers sized just below {format_amount(level)} from {account}.")
+                                    f"Получено со счёта {account}: {transfers(len(received))} чуть ниже {format_amount(level)}.")
             book.add_finding(
-                kind=STRUCTURING, title=f"{account} splits a sum below {format_amount(level)}",
-                summary=f"{len(part)} transfers totalling {format_amount(total)} within {span}, each at most "
-                        f"{config.structuring_margin:.0%} under the limit. It may be an attempt to stay under a check.",
+                kind=STRUCTURING, title=f"{account} делит сумму на части ниже {format_amount(level)}",
+                summary=f"{transfers(len(part))} на {format_amount(total)} за {span}, каждый ниже уровня не более чем на "
+                        f"{percent(config.structuring_margin)}. Возможно, так пытались избежать проверки.",
                 accounts=[account, *part["receiver_account"]], rows=part.index, frame=frame,
                 amount=total, strength=strength)

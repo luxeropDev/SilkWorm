@@ -21,7 +21,7 @@ def test_unusual_amount_is_explained_but_never_high_alone(ledger):
     found = risk(ledger, "BIG")
     assert found.indicators == ["amount"]
     assert found.level == "Medium"
-    assert "5,000,000" in found.explanations[0]
+    assert "5\u00a0000\u00a0000" in found.explanations[0]
 
 
 def test_amount_is_judged_against_the_senders_own_history(ledger):
@@ -57,7 +57,7 @@ def test_rapid_pass_through(ledger):
     ledger.add("IN", "2030-01-08 12:00", "X", "RELAY", 200_000).add("OUT", "2030-01-08 12:30", "RELAY", "Y", 194_000)
     result = analyze(ledger.frame())
     assert {"pass_through"} <= set(result.transaction_risk["OUT"].indicators)
-    assert "97%" in result.transactions.set_index("transaction_id").at["OUT", "explanation"]
+    assert "97\u00a0%" in result.transactions.set_index("transaction_id").at["OUT", "explanation"]
     assert result.account_risk["RELAY"].indicators[0] == "pass_through"
 
 
@@ -83,8 +83,8 @@ def test_collector_and_forwarding(ledger):
     result = analyze(scenarios.add_collector(ledger).frame())
     assert result.transaction_risk["F3"].level == "High"
     assert result.account_risk["POT"].level == "High"
-    assert "8 distinct senders" in result.account_risk["POT"].contributions[-1].text or any(
-        "8 distinct senders" in text for text in result.account_risk["POT"].explanations)
+    assert "8 разных отправителей" in result.account_risk["POT"].contributions[-1].text or any(
+        "8 разных отправителей" in text for text in result.account_risk["POT"].explanations)
     # People who paid into the pot are not accused.
     assert result.account_risk["DONOR3"].level == "Low"
 
@@ -92,7 +92,7 @@ def test_collector_and_forwarding(ledger):
 def test_group_collection_with_equal_amounts_is_not_high(ledger):
     result = analyze(scenarios.add_collector(ledger, amounts=[20_000] * 8, forward=False).frame())
     found = result.transaction_risk["F0"]
-    assert found.level == "Low" and "group collection" in found.explanations[0]
+    assert found.level == "Low" and "обычном сборе" in found.explanations[0]
 
 
 def test_busy_shop_is_not_a_collector(ledger):
