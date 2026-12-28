@@ -29,9 +29,19 @@
     "Choose date": "Выберите дату", "Choose date range": "Выберите период", "Previous": "Назад", "Next": "Вперёд",
     "Previous month": "Предыдущий месяц", "Next month": "Следующий месяц", "Skip to main content": "Перейти к содержанию",
     "Connecting": "Подключение", "Connection error": "Нет связи с приложением", "Press Enter to apply": "Нажмите Enter",
-    "Show password text": "Показать", "Help": "Справка", "Loading...": "Загрузка…",
+    "Show password text": "Показать", "Help": "Справка", "Loading...": "Загрузка…", "Dismiss": "Закрыть",
+    "Choose an option": "Выберите вариант", "Choose options": "Выберите варианты", "Dataframe column menu": "Меню колонки",
+    "Use arrow keys to navigate dates. Enter to select. Escape to close.": "Стрелки — переход по датам, Enter — выбор, Escape — закрыть.",
   };
+  // Column types appear only as icon titles in the column menu.
+  const types = { "text": "текст", "number": "число", "datetime": "дата и время", "date": "дата", "progress": "шкала", "object": "объект", "boolean": "да/нет" };
+  const parts = { day: "день", month: "месяц", year: "год" };
   const patterns = [
+    [/^Help for (.+)$/, (m) => `Справка: ${m[1]}`],
+    [/^(?:(day|month|year), )?(.*?) ?(start|end) date$/, (m) => `${m[2]}: ${m[3] === "start" ? "начало" : "конец"}${m[1] ? `, ${parts[m[1]]}` : ""}`],
+    [/^(.+) — (start|end)$/, (m) => `${m[1]}: ${m[2] === "start" ? "начало" : "конец"}`],
+    [/^Choose date( range)?, (.+)$/, (m) => `${m[1] ? "Выберите период" : "Выберите дату"}, ${m[2]}`],
+    [/^(\d+) options? available\.?$/, (m) => `Доступно вариантов: ${m[1]}`],
     [/^([\d.]+)\s?([KMG])B per file(.*)$/, (m) => `до ${m[1].replace(".", ",")} ${{ K: "КБ", M: "МБ", G: "ГБ" }[m[2]]}${m[3]}`],
     [/^File must be ([\d.]+)\s?MB or smaller\.?$/, (m) => `Файл должен быть не больше ${parseInt(m[1], 10)} МБ.`],
     [/^(.*) files are not allowed\.?$/, () => "Такой тип файла не поддерживается. Нужен CSV."],
@@ -40,7 +50,8 @@
   ];
   const chrome = '[data-testid^="stFileUploader"],[data-testid^="stElementToolbar"],[data-testid^="stDataFrameColumn"],'
     + '[data-testid^="stDateInput"],[data-testid="stTooltipContent"],[role="tooltip"],[data-baseweb],[role="listbox"],'
-    + '[data-testid="InputInstructions"],[data-testid="stMultiSelect"],[data-testid="stSelectbox"],[data-testid="stConnectionStatus"]';
+    + '[data-testid="InputInstructions"],[data-testid="stMultiSelect"],[data-testid="stSelectbox"],[data-testid="stConnectionStatus"],'
+    + '[data-testid="stSkipToContent"],[data-testid="stTooltipIcon"],[data-testid="stSlider"],[data-react-aria-top-layer],[data-live-announcer],button[aria-label="Dismiss"]';
   const translate = (text) => {
     const key = text.trim();
     if (Object.hasOwn(words, key)) return text.replace(key, words[key]);
@@ -61,7 +72,7 @@
       for (const element of [area, ...area.querySelectorAll("[aria-label],[title],[placeholder]")]) {
         for (const name of ["aria-label", "title", "placeholder"]) {
           const value = element.getAttribute(name);
-          const russian = value && translate(value);
+          const russian = value && ((name === "title" && types[value]) || translate(value));
           if (russian && russian !== value) element.setAttribute(name, russian);
         }
       }
