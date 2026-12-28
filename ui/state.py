@@ -14,12 +14,12 @@ from core.ingestion.validator import Dataset, ingest
 # file or a changed weight can never show the previous result.
 
 
-@st.cache_resource(max_entries=4, show_spinner="Checking the file")
+@st.cache_resource(max_entries=4, show_spinner="Проверяем файл")
 def _ingest(digest: str, _content: bytes) -> Dataset:
     return ingest(_content)
 
 
-@st.cache_resource(max_entries=8, show_spinner="Scoring transactions and tracing fund flow")
+@st.cache_resource(max_entries=8, show_spinner="Рассчитываем риск и прослеживаем движение средств")
 def _analyze(digest: str, config: ScoringConfig, _dataset: Dataset) -> Analysis:
     return analyze(_dataset.valid, config)
 
@@ -56,6 +56,12 @@ def analysis() -> Analysis | None:
     return _analyze(st.session_state.digest, st.session_state.config, current) if current else None
 
 
+def is_organizer_dataset() -> bool:
+    """Compared by content: another file may carry the same name."""
+    return (ORGANIZER_DATASET.is_file()
+            and hashlib.sha256(ORGANIZER_DATASET.read_bytes()).hexdigest() == st.session_state.get("digest"))
+
+
 def is_default_config() -> bool:
     return st.session_state.config == DEFAULT_CONFIG
 
@@ -73,7 +79,7 @@ def go(page: str, *, account: str | None = None, finding: str | None = None) -> 
         st.session_state.account = account
     if finding is not None:
         st.session_state.finding = finding
-        st.session_state.network_mode = "Detected flows"
+        st.session_state.network_mode = "flows"
     elif page == "network":
-        st.session_state.network_mode = "Neighbourhood"
+        st.session_state.network_mode = "neighborhood"
     st.switch_page(st.session_state.pages[page])
