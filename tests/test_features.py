@@ -116,3 +116,14 @@ def test_near_limit_series(ledger):
 def test_near_limit_series_needs_repeats_just_under_the_limit(ledger, amounts):
     result = analyze(scenarios.add_series(ledger, amounts).frame())
     assert "structuring" not in result.transaction_risk["S0"].indicators
+
+
+def test_equal_amounts_are_not_treated_as_large():
+    """A file where every payment is the same size used to flag all of them and to stall the analysis."""
+    from tests.conftest import Ledger
+    ledger = Ledger()
+    for n in range(200):
+        ledger.add(f"E{n:03d}", f"2030-01-01 {n % 24:02d}:{n % 60:02d}", f"ACC{n % 7}", f"ACC{(n * 3 + 1) % 7}", 1_000)
+    result = analyze(ledger.frame())
+    assert result.findings == []
+    assert (result.transactions["risk_level"] == "Low").all()
