@@ -9,30 +9,38 @@ gatherUsageStats = false
 
 [client]
 toolbarMode = "minimal"
+# Details of unexpected errors go to the terminal, not to the analyst.
+showErrorDetails = "none"
 
 [theme]
-base = "dark"
-primaryColor = "#7fb0dd"
-backgroundColor = "#0f1317"
-secondaryBackgroundColor = "#171d23"
-textColor = "#e3e8ec"
-linkColor = "#9cc4e8"
-borderColor = "#2a323b"
-dataframeBorderColor = "#2a323b"
-dataframeHeaderBackgroundColor = "#171d23"
-baseRadius = "6px"
+base = "light"
+primaryColor = "#c2461b"
+# Tables, menus and inputs sit on cream; ui/theme.py paints the page itself peach.
+backgroundColor = "#fff6ea"
+secondaryBackgroundColor = "#fdebd8"
+textColor = "#32100a"
+linkColor = "#a83a13"
+borderColor = "#e3bfa3"
+showWidgetBorder = true
+dataframeBorderColor = "#efd5bf"
+dataframeHeaderBackgroundColor = "#fdebd8"
+baseRadius = "14px"
+buttonRadius = "17px"
 baseFontSize = 15
-font = "'Golos Text', system-ui, sans-serif"
-headingFont = "'Golos Text', system-ui, sans-serif"
-headingFontSizes = ["1.7rem", "1.25rem", "1.05rem"]
-headingFontWeights = [600, 600, 600]
-showSidebarBorder = true
+font = "Montserrat, system-ui, sans-serif"
+headingFont = "Montserrat, system-ui, sans-serif"
+headingFontSizes = ["3.3rem", "1.45rem", "1.15rem"]
+headingFontWeights = [800, 700, 700]
 
 [[theme.fontFaces]]
-family = "Golos Text"
-url = "app/static/fonts/GolosText.ttf"
-weight = "400 900"
+family = "Montserrat"
+url = "app/static/fonts/Montserrat.woff2"
+weight = "100 900"
 style = "normal"
 
-[theme.sidebar]
-backgroundColor = "#13181d"
+# Latin only: used for figures and account numbers, never for Russian words.
+[[theme.fontFaces]]
+family = "Lexend"
+url = "app/static/fonts/Lexend.woff2"
+weight = "100 900"
+style = "normal"
