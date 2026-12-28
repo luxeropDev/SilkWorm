@@ -17,15 +17,15 @@ STRUCTURING = "structuring"
 NEW_ACCOUNT = "new_account"
 
 INDICATOR_LABELS: dict[str, str] = {
-    AMOUNT: "Unusual amount",
-    NIGHT: "Night activity",
-    BURST: "Rapid sequence",
-    PASS_THROUGH: "Rapid pass-through",
-    CHAIN: "Intermediary chain",
-    CIRCULAR: "Circular flow",
-    FAN_IN: "Many-source concentration",
-    STRUCTURING: "Just-below-limit series",
-    NEW_ACCOUNT: "New account (context)",
+    AMOUNT: "Необычная сумма",
+    NIGHT: "Ночная операция",
+    BURST: "Частая серия переводов",
+    PASS_THROUGH: "Быстрый транзит",
+    CHAIN: "Цепочка посредников",
+    CIRCULAR: "Циклическое движение средств",
+    FAN_IN: "Концентрация отправителей",
+    STRUCTURING: "Суммы чуть ниже лимита",
+    NEW_ACCOUNT: "Новый счёт (контекст)",
 }
 
 
