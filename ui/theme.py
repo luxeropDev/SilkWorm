@@ -51,12 +51,12 @@ _CSS = f"""
 .st-key-sw_nav a[data-testid="stPageLink-NavLink"] {{ position: relative; padding: 0; background: none !important; border-radius: 4px; }}
 .st-key-sw_nav a p {{ font-size: max(13px, calc(18 * var(--u))) !important; font-weight: 600; letter-spacing: -.03em; line-height: 1.25;
   color: {TEXT}; white-space: nowrap; }}
-.st-key-sw_links {{ flex-wrap: nowrap !important; gap: calc(44 * var(--u)) !important; }}
+.st-key-sw_links {{ flex-wrap: nowrap !important; gap: calc(25 * var(--u)) !important; }}
 .st-key-sw_links > div {{ width: auto !important; flex: none; }}
 .st-key-sw_links a::after {{ content: ""; position: absolute; left: 0; right: 0; bottom: -4px; height: 2px; background: {TEXT};
   transform: scaleX(0); transform-origin: 0 50%; transition: transform .35s {_EASE}; }}
 .st-key-sw_links a:hover::after, .st-key-sw_links [class*="_active"] a::after {{ transform: scaleX(1); }}
-.st-key-sw_nav .st-key-sw_home {{ margin-right: calc(40 * var(--u)); }}
+.st-key-sw_nav .st-key-sw_home {{ margin-right: calc(30 * var(--u)); }}
 .st-key-sw_nav .st-key-sw_home a[data-testid] {{ display: block; width: max(52px, calc(73 * var(--u))); height: max(26px, calc(37 * var(--u)));
   background: url("app/static/mark.svg") center / contain no-repeat !important; }}
 .st-key-sw_home a > * {{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }}
@@ -67,7 +67,7 @@ _CSS = f"""
 .st-key-sw_export a:active {{ transform: scale(.97); }}
 .st-key-sw_export a p, .st-key-sw_export a span {{ color: {ON_ACTION} !important; }}
 .st-key-sw_export [data-testid="stIconMaterial"] {{ font-size: calc(23 * var(--u)) !important; width: auto; height: auto; }}
-.st-key-sw_menu {{ margin-left: calc(26 * var(--u)); transform: translateY(3px); }}
+.st-key-sw_menu {{ margin-left: calc(16 * var(--u)); transform: translateY(3px); }}
 .st-key-sw_menu button {{ position: relative; width: 48px; min-width: 0; height: 44px; min-height: 0; padding: 0; border: 0 !important; background: none !important; }}
 .st-key-sw_menu button > * {{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }}
 .st-key-sw_menu button::before, .st-key-sw_menu button::after {{ content: ""; position: absolute; left: 6px; top: 20.5px; width: 36px; height: 3px;
