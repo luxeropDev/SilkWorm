@@ -142,6 +142,8 @@ _COLUMNS = {
     "sender_account_age_days": st.column_config.NumberColumn("Возраст счёта, дней"),
     "indicators": st.column_config.TextColumn("Индикаторы", width="medium"),
     "explanation": st.column_config.TextColumn("Объяснение", width="large"),
+    "ml_percentile": st.column_config.NumberColumn("Необычность", format="%d", width="small",
+                                                   help="Модель считает операцию необычнее такого процента операций набора. На оценку это не влияет."),
     "direction": st.column_config.TextColumn("Направление", width="small"),
     "counterparty": st.column_config.TextColumn("Контрагент"),
 }
@@ -176,6 +178,17 @@ def transaction_detail(result: Analysis, transaction_id: str, key: str) -> None:
                     state.go("account", account=account)
     with right:
         risk_panel(result.transaction_risk[transaction_id])
+        model_opinion(row)
+
+
+def model_opinion(row: pd.Series) -> None:
+    """The second opinion is kept visually apart from the score."""
+    if pd.isna(row.ml_percentile):
+        return
+    text = f"Второе мнение, модель Isolation Forest: необычнее {int(row.ml_percentile)} % операций набора."
+    if row.ml_percentile >= 90 and row.ml_reasons:
+        text += f" Сильнее всего отличаются: {row.ml_reasons}."
+    st.caption(text)
 
 
 def no_data() -> None:
