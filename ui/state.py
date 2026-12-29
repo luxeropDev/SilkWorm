@@ -40,6 +40,8 @@ def set_source(content: bytes, name: str) -> Dataset:
     if digest != st.session_state.get("digest"):
         st.session_state.pop("account", None)
         st.session_state.pop("finding", None)
+        for name in ("reviews", "briefing", "sensitivity"):  # they belong to the previous dataset
+            st.session_state.pop(name, None)
         for key in [key for key in st.session_state if str(key).startswith("filter_")]:
             del st.session_state[key]
     st.session_state.update(content=content, digest=digest, source_name=name)
