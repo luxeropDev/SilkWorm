@@ -84,6 +84,7 @@ class Document(FPDF):
         self.set_font("Montserrat", "", size)
         self.set_text_color(*INK)
         self.set_draw_color(*LINE)
+        self.set_fill_color(255, 255, 255)  # cells take over the colour of the last drawn shape
         style = FontFace(emphasis="BOLD", color=INK, fill_color=SAND)
         with self.table(col_widths=widths, headings_style=style, line_height=size * .3528 * 1.4, padding=(1, 1.2),
                         borders_layout=TableBordersLayout.HORIZONTAL_LINES, text_align=aligns or "LEFT") as table:
