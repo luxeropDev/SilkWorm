@@ -4,10 +4,12 @@ import streamlit as st
 
 from config.settings import LEVEL_LABELS
 from core.analytics.preprocessing import format_amount
+from core.export.pdf_report import account_pdf
 from core.export.report_generator import account_report
 from core.text import counted, day, number, percent, transfers
 from ui import state
 from ui.charts.figures import CONFIG, transaction_map
+from ui.components.case import ACCOUNT, assistant, money_trail, review_control, reviews
 from ui.components.elements import account_picker, compact, facts, finding_list, header, no_data, panel, risk_panel, strip, transaction_table
 from ui.views.network import draw_neighborhood, legend
 
@@ -17,11 +19,16 @@ def render() -> None:
     result = state.analysis()
     if result is None:
         return no_data()
-    top, action = st.columns([3, 1], vertical_alignment="bottom")
+    top, action = st.columns([2, 1.15], vertical_alignment="bottom", gap="large")
     with top:
         account = account_picker(result, "account_picker")
-    action.download_button("Скачать сводку", account_report(result, account), f"account_{account}.md".replace("/", "_"),
-                           "text/markdown", icon=":material/download:", width="stretch")
+    name, note = f"account_{account}".replace("/", "_"), reviews().get((ACCOUNT, account))
+    with action.container(horizontal=True, horizontal_alignment="right"):
+        # Generated on click, so that switching accounts stays fast.
+        st.download_button("Отчёт PDF", lambda: account_pdf(result, account, review=note), f"{name}.pdf", "application/pdf",
+                           icon=":material/picture_as_pdf:", type="primary")
+        st.download_button("Markdown", lambda: account_report(result, account), f"{name}.md", "text/markdown", icon=":material/download:")
+    review_control(ACCOUNT, account, "account")
     row = result.accounts.loc[account]
     table = result.transactions
     history = table[(table["sender_account"] == account) | (table["receiver_account"] == account)].copy()
@@ -54,6 +61,10 @@ def render() -> None:
         if st.button("Показать связи на два шага", icon=":material/hub:"):
             state.go("network", account=account)
 
+    with panel("assistant"):
+        st.subheader("ИИ-ассистент расследования", anchor=False)
+        assistant(result, account)
+
     findings = result.findings_for(account)
     st.subheader("Обнаруженные схемы", anchor=False)
     if not findings:
@@ -65,7 +76,9 @@ def render() -> None:
         st.caption("Закрашенные знаки — отправленные деньги, контурные — полученные")
         st.plotly_chart(transaction_map(history, direction_of=account, height=280), config=CONFIG, theme=None, key=f"activity_{account}")
 
-    transactions, connected = st.tabs([f"Транзакции ({len(history)})", f"Контрагенты ({row.counterparties})"])
+    transactions, connected, trail = st.tabs([f"Транзакции ({len(history)})", f"Контрагенты ({row.counterparties})", "Движение денег"])
+    with trail:
+        money_trail(result, account)
     with transactions:
         transaction_table(history.sort_values("timestamp", ascending=False),
                           ["transaction_id", "timestamp", "direction", "counterparty", "amount", "channel", "city", "risk_score", "explanation"],
