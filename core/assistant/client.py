@@ -22,7 +22,7 @@ class Settings:
     base_url: str
     model: str
     key: str = field(default="", repr=False)
-    timeout: float = 180.0
+    timeout: float = 300.0  # a local model on a processor is slow
 
     @property
     def host(self) -> str:
