@@ -2,20 +2,23 @@ from __future__ import annotations
 
 from html import escape
 
+import pandas as pd
 import streamlit as st
 
 from config.settings import LEVEL_LABELS
 from core.analytics.evidence import CHAIN, CIRCULAR
 from core.analytics.pipeline import Analysis
-from core.network.network_analysis import explore, network_facts
+from core.network.network_analysis import describe_communities, explore, network_facts
 from core.text import counted, number, plural, transfers
 from ui import state
 from ui.charts.figures import CONFIG
-from ui.charts.network_view import EDGE_STYLE, flow_figure, neighborhood_figure
+from ui.charts.network_view import EDGE_STYLE, community_figure, flow_figure, neighborhood_figure
 from ui.components.elements import account_picker, header, no_data, panel, prose, risk_panel, transaction_table
 from ui.theme import shape_html
+from ui.views.crypto import render_bridge
 
-_MODES = {"neighborhood": "Окружение счёта", "flows": "Цепочки и циклы", "communities": "Сообщества"}
+_MODES = {"neighborhood": "Окружение счёта", "flows": "Цепочки и циклы", "communities": "Сообщества", "bridge": "Банк и кошельки"}
+_MAX_MEMBERS = 45
 
 
 def legend() -> None:
@@ -113,27 +116,41 @@ def _communities(result: Analysis) -> None:
     shape = "все счета связаны между собой" if parts == 1 else (
         f"сеть распадается на {number(parts)} {plural(parts, 'отдельную часть', 'отдельные части', 'отдельных частей')}")
     prose(f"В сети {counted(facts['accounts'], 'счёт', 'счёта', 'счетов')} и {transfers(facts['transfers'])}, {shape}. Алгоритм Louvain объединяет "
-          "счета, которые чаще работают друг с другом. Сообщество — это контекст, а не признак риска.")
-    accounts = result.accounts.dropna(subset=["community"]).reset_index()
-    table = accounts.groupby("community").agg(
-        accounts=("account", "size"), high=("risk_level", lambda levels: int((levels == "High").sum())),
-        average=("risk_score", "mean"), top=("account", lambda names: ", ".join(names.head(5)))).reset_index()
-    table = table.sort_values(["high", "average"], ascending=False).reset_index(drop=True)
-    event = st.dataframe(table, hide_index=True, on_select="rerun", selection_mode="single-row", key="community_table", column_config={
-        "community": "Сообщество", "accounts": "Счета", "high": "С высоким риском",
-        "average": st.column_config.NumberColumn("Средняя оценка", format="%.0f"),
+          "счета, которые чаще работают друг с другом. Сообщество — это контекст: принадлежность к нему не признак нарушения и не меняет оценку.")
+    groups = describe_communities(result.transactions, result.accounts)
+    if not groups:
+        st.info("Сообществ нет: в наборе нет переводов между разными счетами.")
+        return
+    table = pd.DataFrame([{"number": item.number, "accounts": len(item.accounts), "high": item.high, "average": item.average, "share": 100 * item.share,
+                           "internal": item.internal, "external": item.external, "volume": item.volume, "top": ", ".join(item.accounts[:5])} for item in groups])
+    event = st.dataframe(table, hide_index=True, on_select="rerun", selection_mode="single-row", key="community_table", height=300, column_config={
+        "number": "№", "accounts": "Счета", "high": "С высоким риском", "average": st.column_config.NumberColumn("Средняя оценка", format="%.0f"),
+        "share": st.column_config.NumberColumn("Рискованный объём", format="%.0f %%", help="Доля внутреннего объёма в транзакциях с высоким риском"),
+        "internal": "Внутренние переводы", "external": "Внешние переводы", "volume": st.column_config.NumberColumn("Внутренний объём, ₸", format="localized"),
         "top": st.column_config.TextColumn("Счета с наибольшей оценкой", width="large")})
-    if event.selection.rows and event.selection.rows[0] < len(table):
-        chosen = table.at[event.selection.rows[0], "community"]
-        st.subheader(f"Счета сообщества {chosen}", anchor=False)
-        members = accounts[accounts["community"] == chosen]
-        members = members.assign(risk_level=members["risk_level"].map(LEVEL_LABELS))
-        st.dataframe(members[["account", "risk_score", "risk_level", "indicators", "incoming_volume", "outgoing_volume"]], hide_index=True,
-                     column_config={"account": "Счёт", "risk_score": "Оценка", "risk_level": "Риск", "indicators": "Индикаторы",
-                                    "incoming_volume": st.column_config.NumberColumn("Получено, ₸", format="localized"),
-                                    "outgoing_volume": st.column_config.NumberColumn("Отправлено, ₸", format="localized")})
-    else:
-        st.caption("Выберите сообщество, чтобы увидеть его счета.")
+    rows = event.selection.rows
+    chosen = groups[rows[0] if rows and rows[0] < len(groups) else 0]
+    if not rows:
+        st.caption("Показано сообщество с наибольшим числом рискованных счетов. Выберите строку, чтобы открыть другое.")
+    members = list(chosen.accounts[:_MAX_MEMBERS])
+    left, right = st.columns([1.5, 1], gap="medium")
+    with left, panel("community"):
+        st.subheader(f"Сообщество {chosen.number}", anchor=False)
+        legend()
+        patterns = {tx for finding in result.findings for tx in finding.transaction_ids}
+        st.plotly_chart(community_figure(result.graph, members, result.accounts, patterns), config=CONFIG, theme=None, key=f"community_{chosen.number}")
+        if len(chosen.accounts) > len(members):
+            st.caption(f"Показаны {len(members)} счетов с наибольшей оценкой из {len(chosen.accounts)}.")
+    with right:
+        shown = result.accounts.loc[list(chosen.accounts), ["risk_score", "risk_level", "indicators", "incoming_volume", "outgoing_volume"]].reset_index()
+        shown["risk_level"] = shown["risk_level"].map(LEVEL_LABELS)
+        picked = st.dataframe(shown, hide_index=True, height=480, on_select="rerun", selection_mode="single-row", key=f"members_{chosen.number}", column_config={
+            "account": "Счёт", "risk_score": "Оценка", "risk_level": "Риск", "indicators": "Индикаторы",
+            "incoming_volume": st.column_config.NumberColumn("Получено, ₸", format="localized"),
+            "outgoing_volume": st.column_config.NumberColumn("Отправлено, ₸", format="localized")})
+        if picked.selection.rows and picked.selection.rows[0] < len(shown):
+            state.go("account", account=shown.at[picked.selection.rows[0], "account"])
+        st.caption("Выберите счёт, чтобы открыть его профиль.")
 
 
 def render() -> None:
@@ -148,4 +165,4 @@ def render() -> None:
         st.session_state.network_mode = st.session_state.network_view
 
     mode = st.segmented_control("Режим", list(_MODES), format_func=_MODES.get, key="network_view", required=True, on_change=remember, label_visibility="collapsed")
-    {"neighborhood": _neighborhood, "flows": _flows, "communities": _communities}[mode](result)
+    {"neighborhood": _neighborhood, "flows": _flows, "communities": _communities, "bridge": render_bridge}[mode](result)
