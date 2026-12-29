@@ -91,14 +91,14 @@ def report_uniform_fees(frame: pd.DataFrame, paths: list[FlowPath], config: Scor
         rows, kept = sorted(group["rows"]), group["kept"]
         count, rate = len(kept), sum(kept.values()) / len(kept)
         strength = group["strength"] * (0.7 if count == 2 else 1.0)
-        who = f"{counted(count, 'посредник', 'посредника', 'посредников')} подряд"
+        who = f"{counted(count, 'посредник', 'посредника', 'посредников')}"
         share = f"{number(100 * rate, 1)}\u00a0%"
         for row in rows:
             book.on_transaction(row, UNIFORM_FEE, strength,
-                                f"На этом пути {who} оставили себе одинаковую долю, {share}: похоже на договорённость.")
+                                f"В этой схеме {who} оставили себе одинаковую долю, {share}: похоже на договорённость.")
         for account in kept:
             book.on_account(account, UNIFORM_FEE, strength,
-                            f"Оставил себе {share}, как и остальные посредники на пути (всего {count}).")
+                            f"Оставил себе {share}, как и остальные посредники в этой схеме (всего {count}).")
         spread = 100 * (max(kept.values()) - min(kept.values()))
         book.add_finding(
             kind=UNIFORM_FEE, title=f"{counted(count, 'посредник', 'посредника', 'посредников')} с одной ставкой {share}",
