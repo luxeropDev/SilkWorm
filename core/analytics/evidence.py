@@ -14,7 +14,9 @@ CHAIN = "chain"
 CIRCULAR = "circular"
 FAN_IN = "fan_in"
 STRUCTURING = "structuring"
+UNIFORM_FEE = "uniform_fee"
 NEW_ACCOUNT = "new_account"
+ML = "ml"
 
 INDICATOR_LABELS: dict[str, str] = {
     AMOUNT: "Необычная сумма",
@@ -25,7 +27,9 @@ INDICATOR_LABELS: dict[str, str] = {
     CIRCULAR: "Циклическое движение средств",
     FAN_IN: "Концентрация отправителей",
     STRUCTURING: "Суммы чуть ниже лимита",
+    UNIFORM_FEE: "Единая ставка посредников",
     NEW_ACCOUNT: "Новый счёт (контекст)",
+    ML: "Необычность по модели",
 }
 
 

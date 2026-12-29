@@ -17,7 +17,7 @@ from dataclasses import dataclass
 
 from config.settings import ScoringConfig, risk_level
 from core.analytics.evidence import (
-    AMOUNT, BURST, CHAIN, CIRCULAR, FAN_IN, NEW_ACCOUNT, NIGHT, PASS_THROUGH, STRUCTURING, Evidence,
+    AMOUNT, BURST, CHAIN, CIRCULAR, FAN_IN, ML, NEW_ACCOUNT, NIGHT, PASS_THROUGH, STRUCTURING, UNIFORM_FEE, Evidence,
 )
 
 FAMILIES: dict[str, str] = {
@@ -29,7 +29,10 @@ FAMILIES: dict[str, str] = {
     CHAIN: "flow",
     CIRCULAR: "flow",
     FAN_IN: "concentration",
+    # Forwarding money and agreeing on one rate are separate observations.
+    UNIFORM_FEE: "coordination",
     NEW_ACCOUNT: "context",
+    ML: "model",
 }
 # Account age only sharpens these grounds; it is ignored without them.
 _CONTEXT_NEEDS = {"flow", "concentration"}

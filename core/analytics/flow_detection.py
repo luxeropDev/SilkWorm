@@ -5,11 +5,11 @@ from __future__ import annotations
 import pandas as pd
 
 from config.settings import ScoringConfig
-from core.analytics.evidence import CHAIN, CIRCULAR, PASS_THROUGH, EvidenceBook
+from core.analytics.evidence import CHAIN, CIRCULAR, PASS_THROUGH, UNIFORM_FEE, EvidenceBook
 from core.analytics.preprocessing import format_amount, format_gap, hours_between, ramp
 from core.network.chain_detection import FlowPath
 from core.network.flow_links import FlowLink
-from core.text import counted, percent, transfers
+from core.text import counted, number, percent, transfers
 
 # The incoming leg is slightly weaker evidence: its sender does not control what happens next.
 _INCOMING_LEG = 0.9
@@ -19,6 +19,12 @@ _ORIGIN_ROLE, _END_ROLE = 0.5, 0.8
 
 def _through(count: int) -> str:
     return f"через {counted(count, 'посредника', 'посредников', 'посредников')}"
+
+
+def _doubt(link: FlowLink) -> str:
+    if not link.alternatives:
+        return ""
+    return f" Связь неоднозначна: по сумме и времени возможны и другие сочетания ({link.alternatives})."
 
 
 def report_pass_through(frame: pd.DataFrame, links: list[FlowLink], book: EvidenceBook) -> None:
@@ -33,12 +39,12 @@ def report_pass_through(frame: pd.DataFrame, links: list[FlowLink], book: Eviden
     for row, link in strongest_in.items():
         book.on_transaction(row, PASS_THROUGH, _INCOMING_LEG * link.strength,
                             f"{link.account} отправил дальше {percent(link.ratio)} этих денег {how[link.shape]}, "
-                            f"через {format_gap(link.gap_hours)}.")
+                            f"через {format_gap(link.gap_hours)}.{_doubt(link)}")
     for row, link in strongest_out.items():
         origin = "собранных поступлений" if link.shape == "gather" else "поступления"
         book.on_transaction(row, PASS_THROUGH, link.strength,
                             f"{link.account} отправил дальше {percent(link.ratio)} {origin} на {format_amount(link.amount)} "
-                            f"через {format_gap(link.gap_hours)} после получения.")
+                            f"через {format_gap(link.gap_hours)} после получения.{_doubt(link)}")
     for account, link in strongest_at.items():
         book.on_account(account, PASS_THROUGH, link.strength,
                         f"Отправлено дальше {percent(link.ratio)} от {format_amount(link.amount)} "
@@ -57,6 +63,48 @@ def report_paths(frame: pd.DataFrame, paths: list[FlowPath], config: ScoringConf
             _report_cycle(frame, path, first, last, span, route, book)
         elif not set(path.rows) <= in_cycles:
             _report_chain(frame, path, config, first, last, span, route, book)
+
+
+def report_uniform_fees(frame: pd.DataFrame, paths: list[FlowPath], config: ScoringConfig, book: EvidenceBook) -> None:
+    """Every intermediary of a path keeps the same share of the money.
+
+    Independent people do not settle on one rate to a tenth of a percent, so this
+    points at a common organiser or a script. Unlike pass-through and circular
+    flow it says nothing about speed or route, only about agreement between accounts.
+    """
+    groups: list[dict] = []
+    for path in paths:
+        fees = [1 - ratio for ratio in path.ratios]
+        if len(fees) < config.uniform_fee_min_accounts or min(fees) < config.uniform_fee_min_fee \
+                or max(fees) - min(fees) > config.uniform_fee_tolerance:
+            continue
+        kept = dict(zip(path.intermediaries, fees, strict=True))
+        for group in groups:  # branches of one split payment are one case
+            every = [*group["kept"].values(), *fees]
+            if group["rows"] & set(path.rows) and max(every) - min(every) <= config.uniform_fee_tolerance:
+                group["rows"] |= set(path.rows)
+                group["kept"].update(kept)
+                break
+        else:
+            groups.append({"rows": set(path.rows), "kept": kept, "strength": path.strength})
+    for group in groups:
+        rows, kept = sorted(group["rows"]), group["kept"]
+        count, rate = len(kept), sum(kept.values()) / len(kept)
+        strength = group["strength"] * (0.7 if count == 2 else 1.0)
+        who = f"{counted(count, 'посредник', 'посредника', 'посредников')} подряд"
+        share = f"{number(100 * rate, 1)}\u00a0%"
+        for row in rows:
+            book.on_transaction(row, UNIFORM_FEE, strength,
+                                f"На этом пути {who} оставили себе одинаковую долю, {share}: похоже на договорённость.")
+        for account in kept:
+            book.on_account(account, UNIFORM_FEE, strength,
+                            f"Оставил себе {share}, как и остальные посредники на пути (всего {count}).")
+        spread = 100 * (max(kept.values()) - min(kept.values()))
+        book.add_finding(
+            kind=UNIFORM_FEE, title=f"{counted(count, 'посредник', 'посредника', 'посредников')} с одной ставкой {share}",
+            summary=f"{', '.join(kept)} удержали по {share}, расхождение {number(spread, 2)} п. п. Независимые счета редко совпадают "
+                    "так точно. Законное объяснение: агенты с общим тарифом.",
+            accounts=list(kept), rows=rows, frame=frame, amount=float(frame["amount"].at[rows[0]]), strength=strength)
 
 
 def _report_cycle(frame, path: FlowPath, first, last, span, route, book: EvidenceBook) -> None:
