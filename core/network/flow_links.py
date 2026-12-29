@@ -7,6 +7,11 @@ Three shapes are recognised at an account:
 * direct - one transfer in, one similar transfer out;
 * split  - one transfer in, several transfers out that add up to it;
 * gather - several transfers in, one transfer out that adds up to them.
+
+A link is a hypothesis about where money went, not proof. Hypotheses compete for
+the same money: the best match is accepted first and uses up the balance of its
+transfers, so no incoming sum is ever spent twice. When a transfer also fitted
+other counterparts, the link records how many, and the interface says so.
 """
 
 from __future__ import annotations
@@ -30,6 +35,20 @@ class FlowLink:
     gap_hours: float
     amount: float  # money received (total for gather)
     strength: float
+    allocated: float = 0.0  # part of the source assigned to this target
+    alternatives: int = 0  # other matches that fitted the same money equally by the rules
+
+
+@dataclass(frozen=True)
+class _Proposal:
+    sources: tuple[int, ...]
+    targets: tuple[int, ...]
+    account: str
+    shape: str
+    ratio: float
+    gap_hours: float
+    received: float
+    strength: float
 
 
 def _speed(gap_hours: float, config: ScoringConfig) -> float:
@@ -44,7 +63,7 @@ def find_flow_links(frame: pd.DataFrame, context: DatasetContext, config: Scorin
     rows = moves.index.to_numpy()
     seconds = (moves["timestamp"] - frame["timestamp"].min()).dt.total_seconds().to_numpy()
     amounts = moves["amount"].to_numpy(dtype=float)
-    best: dict[tuple[int, int], FlowLink] = {}
+    proposals: list[_Proposal] = []
 
     def propose(sources, targets, account: str, shape: str, gap_hours: float) -> None:
         received, sent = float(amounts[sources].sum()), float(amounts[targets].sum())
@@ -54,11 +73,8 @@ def find_flow_links(frame: pd.DataFrame, context: DatasetContext, config: Scorin
         strength = context.materiality(received) * _speed(gap_hours, config)
         if strength < config.flow_min_strength:
             return
-        for source in sources:
-            for target in targets:
-                key = (int(rows[source]), int(rows[target]))
-                if key not in best or best[key].strength < strength:
-                    best[key] = FlowLink(*key, account, shape, ratio, gap_hours, received, strength)
+        proposals.append(_Proposal(tuple(map(int, sources)), tuple(map(int, targets)), account, shape,
+                                   ratio, gap_hours, received, strength))
 
     for account in sorted(incoming.keys() & outgoing.keys()):
         ins, outs = incoming[account], outgoing[account]
@@ -82,4 +98,53 @@ def find_flow_links(frame: pd.DataFrame, context: DatasetContext, config: Scorin
                 gap = (end - in_time[high - 1]) / 3600
                 if gap <= config.flow_window_hours:
                     propose(list(sources), [target], account, "gather", gap)
-    return [best[key] for key in sorted(best)]
+    return _assign(proposals, amounts, rows, config)
+
+
+def _assign(proposals: list[_Proposal], amounts: np.ndarray, rows: np.ndarray, config: ScoringConfig) -> list[FlowLink]:
+    """Accept proposals from the best match down while the money they need is still unassigned."""
+    left_in, left_out = dict(enumerate(amounts)), dict(enumerate(amounts))
+    by_source: dict[int, list[int]] = {}
+    by_target: dict[int, list[int]] = {}
+    for number, item in enumerate(proposals):
+        for source in item.sources:
+            by_source.setdefault(source, []).append(number)
+        for target in item.targets:
+            by_target.setdefault(target, []).append(number)
+
+    links: list[FlowLink] = []
+    ranked = sorted(range(len(proposals)), key=lambda n: (
+        -round(proposals[n].strength, 9), abs(1 - proposals[n].ratio), proposals[n].gap_hours,
+        proposals[n].sources, proposals[n].targets))
+    accepted: set[int] = set()
+    taken: dict[int, tuple[dict, dict]] = {}
+    for number in ranked:
+        item = proposals[number]
+        inflow, outflow = sum(left_in[s] for s in item.sources), sum(left_out[t] for t in item.targets)
+        total = min(inflow, outflow)
+        if total < config.flow_min_ratio * item.received - 1e-6:
+            continue
+        accepted.add(number)
+        # Proportional shares: with several transfers on one side, nothing tells which tenge went where.
+        share_in = {s: total * left_in[s] / inflow for s in item.sources}
+        share_out = {t: total * left_out[t] / outflow for t in item.targets}
+        for source, value in share_in.items():
+            left_in[source] -= value
+        for target, value in share_out.items():
+            left_out[target] -= value
+        taken[number] = share_in, share_out
+
+    for number in accepted:
+        item, (share_in, share_out) = proposals[number], taken[number]
+        total = sum(share_in.values())
+        rivals = {n for s in item.sources for n in by_source[s]} | {n for t in item.targets for n in by_target[t]}
+        # A smaller reading of the same transfers is not an alternative destination.
+        own = set(item.sources) | set(item.targets)
+        rivals = [n for n in rivals - accepted if not own >= {*proposals[n].sources, *proposals[n].targets}]
+        for source in item.sources:
+            for target in item.targets:
+                value = share_in[source] * share_out[target] / total
+                if value > 0:
+                    links.append(FlowLink(int(rows[source]), int(rows[target]), item.account, item.shape, item.ratio,
+                                          item.gap_hours, item.received, item.strength, value, len(rivals)))
+    return sorted(links, key=lambda link: (link.source, link.target))
