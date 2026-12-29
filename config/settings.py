@@ -50,6 +50,9 @@ class ScoringConfig:
     weight_circular: float = 0.92
     weight_fan_in: float = 0.60
     weight_structuring: float = 0.80
+    weight_uniform_fee: float = 0.35
+    # The model is a second opinion: on synthetic data it added nothing to the rules (docs/ml.md).
+    weight_ml: float = 0.0
     # Applied only on top of flow or concentration evidence, never on its own.
     weight_new_account: float = 0.25
 
@@ -102,6 +105,19 @@ class ScoringConfig:
 
     # --- context -----------------------------------------------------------
     new_account_days: int = 30
+
+    # --- coordination: every intermediary keeps the same share --------------
+    uniform_fee_tolerance: float = 0.001
+    uniform_fee_min_fee: float = 0.002
+    uniform_fee_min_accounts: int = 2
+
+    # --- unsupervised model ------------------------------------------------
+    ml_enabled: bool = True
+    ml_min_rows: int = 100
+    ml_trees: int = 300
+    ml_seed: int = 7
+    ml_score_start: float = 0.55
+    ml_score_full: float = 0.70
 
 
 DEFAULT_CONFIG = ScoringConfig()
