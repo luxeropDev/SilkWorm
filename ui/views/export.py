@@ -3,10 +3,12 @@ from __future__ import annotations
 import streamlit as st
 
 from config.settings import HIGH_THRESHOLD, LEVEL_LABELS, RESULTS_PATH
+from core.export.pdf_report import account_pdf
 from core.export.report_generator import account_report, dataset_report
 from core.export.results_exporter import build_results, results_csv, table_csv, write_results
 from core.text import number, transactions
 from ui import state
+from ui.components.case import ACCOUNT, review_table, reviews
 from ui.components.elements import account_picker, header, no_data, panel, prose
 
 
@@ -62,9 +64,20 @@ def render() -> None:
     with right, panel("account_report"):
         st.subheader("Сводка по счёту", anchor=False)
         account = account_picker(result, "export_picker")
-        st.download_button(f"Скачать сводку {account}", account_report(result, account), f"account_{account}.md".replace("/", "_"),
-                           "text/markdown", icon=":material/download:")
+        name, note = f"account_{account}".replace("/", "_"), reviews().get((ACCOUNT, account))
+        with st.container(horizontal=True):
+            st.download_button("Отчёт PDF", lambda: account_pdf(result, account, review=note), f"{name}.pdf", "application/pdf", icon=":material/picture_as_pdf:")
+            st.download_button("Markdown", lambda: account_report(result, account), f"{name}.md", "text/markdown", icon=":material/download:")
     with right, panel("accounts"):
         st.subheader("Оценки всех счетов", anchor=False)
         prose("Оценка, уровень, индикаторы, обороты и контрагенты каждого счёта. Формат CSV.")
         st.download_button("Скачать все счета", table_csv(result.accounts.reset_index()), "accounts.csv", "text/csv", icon=":material/download:")
+    with left, panel("journal"):
+        st.subheader("Отмеченные для проверки", anchor=False)
+        journal = review_table(result)
+        if journal.empty:
+            prose("Пока ничего не отмечено. Кнопка «Отметить для проверки» есть у каждого счёта и транзакции.")
+        else:
+            st.dataframe(journal, hide_index=True)
+            st.download_button("Скачать журнал", table_csv(journal), "review_journal.csv", "text/csv", icon=":material/download:")
+        st.caption("Журнал хранится до закрытия вкладки. Скачайте его, чтобы сохранить.")
