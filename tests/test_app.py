@@ -6,7 +6,7 @@ from streamlit.testing.v1 import AppTest
 from config.settings import DISCLAIMER, ORGANIZER_DATASET, PROJECT_ROOT
 from tests.conftest import make_csv
 
-PAGES = ["overview", "data_explorer", "risk_intelligence", "network", "account", "export"]
+PAGES = ["overview", "data_explorer", "risk_intelligence", "network", "account", "quality", "export"]
 
 
 def page_script(module: str):
@@ -28,7 +28,9 @@ def run(module: str, **session) -> AppTest:
 
 
 @pytest.fixture(autouse=True)
-def _needs_dataset(request):
+def _needs_dataset(request, monkeypatch):
+    for name in ("SILKWORM_LLM_API_KEY", "SILKWORM_LLM_BASE_URL", "SILKWORM_LLM_MODEL"):
+        monkeypatch.setenv(name, "")  # an empty value also wins over a developer's .env
     if "without_data" not in request.node.name and not ORGANIZER_DATASET.exists():
         pytest.skip("organizer dataset is not available")
 
@@ -38,7 +40,7 @@ def test_application_starts():
     assert not app.exception
     assert app.title[0].value == "SilkWorm"
     labels = [link.proto.label for link in app.get("page_link")]
-    assert {"Обзор", "Анализ данных", "Анализ рисков", "Исследование связей", "Анализ счёта", "Экспорт и отчёты"} <= set(labels)
+    assert {"Обзор", "Анализ данных", "Анализ рисков", "Исследование связей", "Анализ счёта", "Экспорт и отчёты", "Качество"} <= set(labels)
 
 
 @pytest.mark.parametrize("module", PAGES)
@@ -53,7 +55,7 @@ def test_page_without_data_shows_an_empty_state(module):
     assert not app.exception and app.title
 
 
-@pytest.mark.parametrize("mode", ["neighborhood", "flows", "communities"])
+@pytest.mark.parametrize("mode", ["neighborhood", "flows", "communities", "bridge"])
 def test_network_modes(mode):
     assert not run("network", network_mode=mode).exception
 
@@ -122,3 +124,61 @@ def test_failing_page_shows_a_message_instead_of_a_traceback(monkeypatch):
     assert not app.exception
     assert "Не удалось показать раздел" in app.error[0].value
     assert "internal detail" not in app.error[0].value
+
+
+def press(app, label):
+    next(button for button in app.button if button.label == label).click().run()
+    assert not app.exception
+    return app
+
+
+def test_marking_for_review_reaches_the_journal():
+    app = press(run("account", account="ACC0188"), "Отметить для проверки")
+    app.text_input[0].set_value("позвонить владельцу").run()
+    assert app.session_state["reviews"] == {("Счёт", "ACC0188"): "позвонить владельцу"}
+    kept = {name: app.session_state[name] for name in ("content", "digest", "source_name", "reviews")}
+    journal = run("export", **kept)
+    assert any("Заметка" in frame.value and frame.value.at[0, "Номер"] == "ACC0188" for frame in journal.dataframe)
+    assert not press(app, "Снять отметку").session_state["reviews"]
+
+
+def test_no_control_blocks_or_accuses():
+    for module in PAGES:
+        labels = " ".join(button.label.lower() for button in run(module).button)
+        assert not any(word in labels for word in ("блокир", "замороз", "винов"))
+
+
+def test_assistant_without_a_key_says_so_and_shows_what_would_be_sent():
+    app = run("account", account="ACC0223")
+    assert any("не подключён" in info.value for info in app.info)
+    assert "ACC0" not in app.code[0].value and '"S1"' in app.code[0].value
+    assert not any("Составить черновик" in button.label for button in app.button)
+
+
+def test_assistant_failure_is_a_message(monkeypatch):
+    monkeypatch.setenv("SILKWORM_LLM_BASE_URL", "http://127.0.0.1:9/v1")
+    monkeypatch.setenv("SILKWORM_LLM_MODEL", "m")
+    app = press(run("account", account="ACC0223"), "Составить черновик справки")
+    assert "Не удалось связаться" in app.error[0].value
+
+
+def test_educational_wallets_are_shown():
+    app = press(run("network", network_mode="bridge"), "Показать учебный пример")
+    assert any("ACC0177" in str(box.options) for box in app.selectbox)
+
+
+def test_organizer_labels_are_never_invented():
+    app = run("quality", quality_view="labels")
+    assert any("Разметка организаторов недоступна" in info.value for info in app.info)
+
+
+def test_sensitivity_page():
+    app = press(run("quality", quality_view="sensitivity"), "Проверить устойчивость")
+    assert len(app.dataframe[0].value) > 25
+
+
+def test_unusual_operations_without_a_rule():
+    app = run("risk_intelligence")
+    app.toggle[0].set_value(True).run()
+    table = app.dataframe[0].value
+    assert not app.exception and len(table) and (table["risk_score"] < 40).all()
