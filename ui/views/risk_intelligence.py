@@ -6,16 +6,18 @@ import streamlit as st
 
 from config.settings import DEFAULT_CONFIG, LEVEL_LABELS
 from core.analytics.evidence import (
-    AMOUNT, BURST, CHAIN, CIRCULAR, FAN_IN, INDICATOR_LABELS, NEW_ACCOUNT, NIGHT, PASS_THROUGH, STRUCTURING,
+    AMOUNT, BURST, CHAIN, CIRCULAR, FAN_IN, INDICATOR_LABELS, ML, NEW_ACCOUNT, NIGHT, PASS_THROUGH, STRUCTURING,
+    UNIFORM_FEE,
 )
 from core.export.results_exporter import table_csv
 from core.text import number, transactions
 from ui import state
+from ui.components.case import TRANSACTION, review_control
 from ui.components.elements import header, no_data, transaction_detail, transaction_table
 
-_TABLE = ["risk_score", "risk_level", "transaction_id", "sender_account", "receiver_account", "amount", "timestamp", "explanation"]
+_TABLE = ["risk_score", "risk_level", "transaction_id", "sender_account", "receiver_account", "amount", "timestamp", "ml_percentile", "explanation"]
 _WEIGHTS = {f"weight_{name}": INDICATOR_LABELS[name] for name in (
-    AMOUNT, NIGHT, BURST, PASS_THROUGH, CHAIN, CIRCULAR, FAN_IN, STRUCTURING, NEW_ACCOUNT)}
+    AMOUNT, NIGHT, BURST, PASS_THROUGH, CHAIN, CIRCULAR, FAN_IN, STRUCTURING, UNIFORM_FEE, NEW_ACCOUNT, ML)}
 
 
 def _configuration() -> None:
@@ -23,7 +25,8 @@ def _configuration() -> None:
     title = "Параметры оценки" + ("" if state.is_default_config() else " (изменены)")
     with st.expander(title, icon=":material/tune:"):
         st.caption("Вес — это оценка, которую индикатор даёт в одиночку при полной силе. После применения пересчитываются "
-                   "все транзакции, счета и выгрузки.")
+                   "все транзакции, счета и выгрузки. Вес модели по умолчанию 0: проверка на синтетических данных не показала пользы "
+                   "(раздел «Качество»).")
         with st.form("scoring", border=False):
             columns, values = st.columns(3, gap="large"), {}
             for position, (name, label) in enumerate(_WEIGHTS.items()):
@@ -50,11 +53,17 @@ def render() -> None:
     st.session_state.setdefault("filter_levels", ["High"])
     levels = a.segmented_control("Уровень риска", ["High", "Medium", "Low"], selection_mode="multi", key="filter_levels",
                                  format_func=lambda level: f"{LEVEL_LABELS[level]} {number(counts.get(level, 0))}")
-    kinds = b.multiselect("Индикатор", [k for k in INDICATOR_LABELS if k != NEW_ACCOUNT], key="filter_kinds",
+    kinds = b.multiselect("Индикатор", [k for k in INDICATOR_LABELS if k not in (NEW_ACCOUNT, ML)], key="filter_kinds",
                           format_func=INDICATOR_LABELS.get, placeholder="Любой")
     query = c.text_input("Поиск", key="filter_risk_query", placeholder="Номер транзакции или счёта").strip()
 
-    if levels:
+    quiet = st.toggle("Необычные для модели, но без сигнала правил", key="filter_quiet", disabled=bool(result.ml_note),
+                      help=result.ml_note or "Операции с низкой оценкой, которые Isolation Forest считает необычнее 95 % операций. "
+                                             "Это список для второго взгляда, а не подозрительные операции.")
+    if quiet:
+        table = table[(table["risk_level"] == "Low") & (table["ml_percentile"] > 95)].sort_values(
+            ["ml_percentile", "transaction_id"], ascending=[False, True])
+    elif levels:
         table = table[table["risk_level"].isin(levels)]
     if kinds:
         table = table[[any(kind in result.transaction_risk[tx].indicators for kind in kinds) for tx in table["transaction_id"]]]
@@ -69,5 +78,7 @@ def render() -> None:
             st.download_button("Скачать список", table_csv(table), "filtered_transactions.csv", "text/csv", icon=":material/download:")
             st.caption(f"{transactions(len(table))} на {number(table['amount'].sum())} ₸. Выберите строку, чтобы увидеть основания; "
                        "по умолчанию показана первая.")
-        transaction_detail(result, selected or table["transaction_id"].iloc[0], "risk")
+        current = selected if selected in set(table["transaction_id"]) else table["transaction_id"].iloc[0]
+        transaction_detail(result, current, "risk")
+        review_control(TRANSACTION, current, "risk")
     _configuration()
