@@ -67,6 +67,35 @@ def detect_communities(scored: pd.DataFrame) -> dict[str, int]:
     return {account: number for number, group in enumerate(groups, start=1) for account in group}
 
 
+@dataclass(frozen=True)
+class Community:
+    number: int
+    accounts: tuple[str, ...]  # highest risk first
+    high: int  # accounts with a high score
+    average: float
+    share: float  # high-risk share of the money moved inside
+    internal: int  # transfers between members
+    external: int  # transfers that cross the border
+    volume: float  # money moved inside
+
+
+def describe_communities(scored: pd.DataFrame, accounts: pd.DataFrame) -> list[Community]:
+    """Facts about every community, the most risky first. Membership itself proves nothing."""
+    label = accounts["community"].dropna().astype(int).to_dict()
+    sender, receiver = scored["sender_account"].map(label), scored["receiver_account"].map(label)
+    inside = sender == receiver
+    result = []
+    for number, members in accounts.dropna(subset=["community"]).groupby("community", sort=True):
+        own = scored[inside & (sender == number)]
+        volume = float(own["amount"].sum())
+        risky = float(own.loc[own["risk_level"] == "High", "amount"].sum())
+        result.append(Community(
+            number=int(number), accounts=tuple(members.index), high=int((members["risk_level"] == "High").sum()),
+            average=float(members["risk_score"].mean()), share=risky / volume if volume else 0.0, internal=len(own),
+            external=int((~inside & ((sender == number) | (receiver == number))).sum()), volume=volume))
+    return sorted(result, key=lambda item: (-item.high, -item.average, item.number))
+
+
 def network_facts(graph: nx.MultiDiGraph) -> dict[str, int]:
     return {
         "accounts": graph.number_of_nodes(),
