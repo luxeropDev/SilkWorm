@@ -103,7 +103,7 @@ def render() -> None:
     _validation(data)
     stats = describe(data.valid)
     strip([
-        ("Транзакции", number(stats.transactions), ""), ("Счета", number(stats.accounts), ""),
+        ("Транзакции", number(stats.transactions), f"из {number(data.total_rows)}, отклонено {number(len(data.invalid))}"), ("Счета", number(stats.accounts), f"отправляют {number(stats.senders)}, получают {number(stats.receivers)}"),
         ("Объём переводов", compact(stats.volume), "тенге"), ("Средняя сумма", number(stats.mean_amount), "тенге"),
         ("Медианная сумма", number(stats.median_amount), "тенге"),
         ("Период", f"{day(stats.first)} – {day(stats.last)}", f"{stats.last:%Y}"),
