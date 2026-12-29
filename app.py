@@ -6,12 +6,15 @@ import logging
 from html import escape
 
 import streamlit as st
+from dotenv import load_dotenv
 
 from config.settings import DISCLAIMER, PROJECT_ROOT
 from core.text import transactions
 from ui import state
 from ui.theme import apply_theme
-from ui.views import account, data_explorer, export, network, overview, risk_intelligence
+from ui.views import account, data_explorer, export, network, overview, quality, risk_intelligence
+
+load_dotenv(PROJECT_ROOT / ".env")  # settings of the assistant; real environment variables win
 
 st.set_page_config(page_title="SilkWorm", page_icon=str(PROJECT_ROOT / "static" / "icon.svg"), layout="wide",
                    initial_sidebar_state="collapsed")
@@ -24,6 +27,7 @@ pages = {
     "risk": st.Page(risk_intelligence.render, title="Анализ рисков", url_path="risk"),
     "network": st.Page(network.render, title="Исследование связей", url_path="network"),
     "account": st.Page(account.render, title="Анализ счёта", url_path="account"),
+    "quality": st.Page(quality.render, title="Качество", url_path="quality"),
     "export": st.Page(export.render, title="Экспорт и отчёты", url_path="export"),
 }
 st.session_state.pages = pages
