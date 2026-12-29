@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from config.settings import REQUIRED_COLUMNS
+from config.settings import MAX_ID_LENGTH, REQUIRED_COLUMNS
 from core.ingestion.loader import DataFileError, RawTable, load_csv
 
 _FALLBACK_FORMATS = ("%d.%m.%Y %H:%M:%S", "%d.%m.%Y %H:%M", "%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M")
@@ -36,7 +36,7 @@ class Dataset:
         return dict(counts.most_common())
 
 
-def _parse_timestamps(values: pd.Series) -> pd.Series:
+def parse_timestamps(values: pd.Series) -> pd.Series:
     parsed = pd.to_datetime(values, format="ISO8601", errors="coerce", utc=True)
     for fmt in _FALLBACK_FORMATS:
         gaps = parsed.isna()
@@ -46,12 +46,17 @@ def _parse_timestamps(values: pd.Series) -> pd.Series:
     return parsed.dt.tz_localize(None)
 
 
+def bad_identifier(values: pd.Series) -> pd.Series:
+    """Too long to be an identifier, or containing invisible control characters."""
+    return (values.str.len() > MAX_ID_LENGTH) | values.str.contains(r"[\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e]", regex=True)
+
+
 def validate(raw: RawTable) -> Dataset:
     source = raw.frame.reset_index(drop=True)
     text = source[list(REQUIRED_COLUMNS)].apply(lambda column: column.astype(str).str.strip())
     warnings = list(raw.notes)
 
-    timestamp = _parse_timestamps(text["timestamp"])
+    timestamp = parse_timestamps(text["timestamp"])
     amount = pd.to_numeric(text["amount"].str.replace(r"[\s\u00a0]", "", regex=True), errors="coerce").astype(float)
     amount = amount.where(np.isfinite(amount))
     age = pd.to_numeric(text["sender_account_age_days"], errors="coerce").astype(float)
@@ -61,6 +66,8 @@ def validate(raw: RawTable) -> Dataset:
         "нет transaction_id": text["transaction_id"] == "",
         "нет sender_account": text["sender_account"] == "",
         "нет receiver_account": text["receiver_account"] == "",
+        "недопустимый идентификатор": bad_identifier(text["transaction_id"]) | bad_identifier(text["sender_account"])
+        | bad_identifier(text["receiver_account"]),
         "неверная дата или время": timestamp.isna(),
         "сумма не является числом": amount.isna(),
         "сумма не больше нуля": amount <= 0,

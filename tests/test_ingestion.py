@@ -100,3 +100,21 @@ def test_semicolons_bom_and_cp1251():
 def test_organizer_dataset(organizer_bytes):
     data = ingest(organizer_bytes)
     assert len(data.valid) == 1000 and data.invalid.empty and data.warnings == []
+
+
+def test_hidden_characters_and_endless_identifiers_are_rejected():
+    dataset = ingest(make_csv(f"T1,2030-01-01,{'A' * 65},B,10,card,X,1", "T2,2030-01-01,A\u202eB,C,10,card,X,1", "T3,2030-01-01,A,B,10,card,X,1"))
+    assert dataset.valid["transaction_id"].tolist() == ["T3"]
+    assert dataset.problem_counts() == {"недопустимый идентификатор": 2}
+
+
+def test_too_many_rows_are_refused(monkeypatch):
+    monkeypatch.setattr("core.ingestion.loader.MAX_ROWS", 2)
+    with pytest.raises(DataFileError, match="Разделите"):
+        ingest(make_csv(*(f"T{n},2030-01-01,A,B,10,card,X,1" for n in range(3))))
+
+
+def test_pipe_delimiter_and_direction_counts():
+    content = make_csv("T1,2030-01-01,A,B,10,card,X,1", "T2,2030-01-01,A,C,10,card,X,1").replace(b",", b"|")
+    stats = describe(ingest(content).valid)
+    assert (stats.senders, stats.receivers, stats.accounts) == (1, 2, 3)

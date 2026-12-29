@@ -11,6 +11,8 @@ import pandas as pd
 class DatasetStatistics:
     transactions: int
     accounts: int
+    senders: int
+    receivers: int
     volume: float
     mean_amount: float
     median_amount: float
@@ -24,6 +26,8 @@ def describe(valid: pd.DataFrame) -> DatasetStatistics:
     return DatasetStatistics(
         transactions=len(valid),
         accounts=len(set(valid["sender_account"]) | set(valid["receiver_account"])),
+        senders=int(valid["sender_account"].nunique()),
+        receivers=int(valid["receiver_account"].nunique()),
         volume=float(amount.sum()),
         mean_amount=float(amount.mean()),
         median_amount=float(amount.median()),

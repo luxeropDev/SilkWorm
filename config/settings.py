@@ -26,6 +26,8 @@ REQUIRED_COLUMNS: tuple[str, ...] = (
 )
 
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+MAX_ROWS = 200_000  # beyond this the interface would stop responding
+MAX_ID_LENGTH = 64
 
 MEDIUM_THRESHOLD = 40
 HIGH_THRESHOLD = 70  # also the "suspicious" cut-off in results.csv
