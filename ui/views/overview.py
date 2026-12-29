@@ -3,11 +3,11 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
-from core.analytics.evidence import CHAIN, CIRCULAR, INDICATOR_LABELS, NEW_ACCOUNT
+from core.analytics.evidence import CHAIN, CIRCULAR, INDICATOR_LABELS, ML, NEW_ACCOUNT
 from core.analytics.pipeline import Analysis
 from core.text import counted, number, percent
 from ui import state
-from ui.charts.figures import CONFIG, indicator_bars, score_histogram, transaction_map
+from ui.charts.figures import CONFIG, daily_activity, indicator_bars, score_histogram, transaction_map, turnover_map
 from ui.components.elements import compact, finding_list, header, no_data, panel, strip
 
 
@@ -34,16 +34,29 @@ def render() -> None:
     header("SilkWorm", _summary(result), cover=True)
     table, accounts = result.transactions, result.accounts
     flows = sum(finding.kind in (CHAIN, CIRCULAR) for finding in result.findings)
+    levels, rejected = table["risk_level"].value_counts(), len(state.dataset().invalid)
     strip([
-        ("Транзакции", number(len(table)), "проверено"), ("Счета", number(len(accounts)), "в наборе"),
+        ("Транзакции", number(len(table)), f"отклонено строк: {number(rejected)}"), ("Счета", number(len(accounts)), "в наборе"),
         ("Объём переводов", compact(table["amount"].sum()), "тенге"),
-        ("Транзакции высокого риска", number((table["risk_level"] == "High").sum()), f"из {number(len(table))}"),
+        ("Высокий риск", number(levels.get("High", 0)), "транзакций, 70–100"),
+        ("Средний риск", number(levels.get("Medium", 0)), "транзакций, 40–69"),
+        ("Низкий риск", number(levels.get("Low", 0)), "транзакций, 0–39"),
         ("Счета высокого риска", number((accounts["risk_level"] == "High").sum()), f"из {number(len(accounts))}"),
-        ("Потоки через посредников", number(flows), "цепочки и циклы"),
+        ("Схемы", number(len(result.findings)), f"из них цепочек и циклов: {number(flows)}"),
     ])
+    for note in result.notes:
+        st.warning(note, icon=":material/warning:")
     with panel("map"):
         st.subheader("Транзакции по времени и сумме", anchor=False)
         st.plotly_chart(transaction_map(table), config=CONFIG, theme=None, key="overview_map")
+    a, b = st.columns([1.25, 1], gap="medium")
+    with a, panel("daily"):
+        st.subheader("Объём переводов по дням", anchor=False)
+        st.plotly_chart(daily_activity(table, 330), config=CONFIG, theme=None, key="overview_daily")
+    with b, panel("turnover"):
+        st.subheader("Сколько счета получают и отправляют", anchor=False)
+        st.plotly_chart(turnover_map(accounts), config=CONFIG, theme=None, key="overview_turnover")
+        st.caption("Счета возле пунктира отправляют почти всё, что получили.")
 
     left, right = st.columns([3, 2], gap="medium")
     with left:
@@ -61,5 +74,5 @@ def render() -> None:
             st.caption("Число транзакций, в которых замечен каждый индикатор")
             counts = pd.Series({
                 label: sum(name in risk.indicators for risk in result.transaction_risk.values())
-                for name, label in INDICATOR_LABELS.items() if name != NEW_ACCOUNT})
+                for name, label in INDICATOR_LABELS.items() if name not in (NEW_ACCOUNT, ML)})
             st.plotly_chart(indicator_bars(counts), config=CONFIG, theme=None, key="overview_indicators")
